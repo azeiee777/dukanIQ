@@ -38,8 +38,16 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/stock/products/{id}/purchase', [StockController::class, 'purchase'])->name('stock.products.purchase');
     Route::post('/stock/products/{id}/adjust', [StockController::class, 'adjust'])->name('stock.products.adjust');
 
-    // Udhari / Reports (V2 modules)
+    // Udhari (V2 module)
     Route::get('/udhari', [UdhariController::class, 'index'])->name('udhari.index');
+    Route::post('/udhari/parties', [UdhariController::class, 'storeParty'])->name('udhari.parties.store');
+    Route::get('/udhari/parties/{id}', [UdhariController::class, 'showParty'])->name('udhari.parties.show');
+    Route::put('/udhari/parties/{id}', [UdhariController::class, 'updateParty'])->name('udhari.parties.update');
+    Route::delete('/udhari/parties/{id}', [UdhariController::class, 'destroyParty'])->name('udhari.parties.destroy');
+    Route::post('/udhari/parties/{id}/entries', [UdhariController::class, 'storeEntry'])->name('udhari.entries.store');
+    Route::delete('/udhari/entries/{id}', [UdhariController::class, 'destroyEntry'])->name('udhari.entries.destroy');
+
+    // Reports (V2 module)
     Route::get('/reports', [ReportsController::class, 'index'])->name('reports.index');
 
     // Profile

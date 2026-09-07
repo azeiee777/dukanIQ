@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\UdhariEntry;
 use App\Services\UdhariService;
+use Illuminate\Http\Request;
 
 class UdhariController extends Controller
 {
@@ -19,5 +21,79 @@ class UdhariController extends Controller
             'parties' => $this->service->listParties(),
             'totals' => $this->service->totals(),
         ]);
+    }
+
+    public function showParty($id)
+    {
+        $party = $this->service->findParty((int) $id);
+
+        return view('udhari.show', [
+            'party' => $party,
+            'ledger' => $this->service->ledgerFor($party),
+            'balance' => $party->balance(),
+        ]);
+    }
+
+    public function storeParty(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:30',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        $this->service->createParty($validated);
+
+        return redirect()->route('udhari.index')->with('success', 'Party added successfully');
+    }
+
+    public function updateParty(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:30',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        $this->service->updateParty((int) $id, $validated);
+
+        return redirect()->back()->with('success', 'Party updated successfully');
+    }
+
+    public function destroyParty($id)
+    {
+        $this->service->deleteParty((int) $id);
+
+        return redirect()->route('udhari.index')->with('success', 'Party deleted successfully');
+    }
+
+    public function storeEntry(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'type' => 'required|in:given,received,taken,paid',
+            'amount' => 'required|numeric|min:0.01',
+            'date' => 'required|date',
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        $this->service->addEntry(
+            (int) $id,
+            $validated['type'],
+            (float) $validated['amount'],
+            $validated['date'],
+            $validated['note'] ?? null
+        );
+
+        return redirect()->route('udhari.parties.show', $id)->with('success', 'Entry recorded successfully');
+    }
+
+    public function destroyEntry($id)
+    {
+        $entry = UdhariEntry::where('id', $id)->where('user_id', auth()->id())->firstOrFail();
+        $partyId = $entry->party_id;
+
+        $this->service->deleteEntry((int) $id);
+
+        return redirect()->route('udhari.parties.show', $partyId)->with('success', 'Entry removed successfully');
     }
 }
