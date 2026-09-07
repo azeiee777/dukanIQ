@@ -123,6 +123,30 @@
     </style>
 
     <script>
+        function businessPosition(config) {
+            return {
+                includeStock: localStorage.getItem('dukaniq_include_stock') !== '0',
+                includeUdhari: localStorage.getItem('dukaniq_include_udhari') !== '0',
+                cashProfit: config.cashProfit,
+                stockValue: config.stockValue,
+                udhariNet: config.udhariNet,
+                persist() {
+                    localStorage.setItem('dukaniq_include_stock', this.includeStock ? '1' : '0');
+                    localStorage.setItem('dukaniq_include_udhari', this.includeUdhari ? '1' : '0');
+                },
+                totalWorth() {
+                    let total = this.cashProfit;
+                    if (this.includeStock) total += this.stockValue;
+                    if (this.includeUdhari) total += this.udhariNet;
+                    return total;
+                },
+                formatCurrency(value) {
+                    const sign = value >= 0 ? '+' : '-';
+                    return sign + '₹' + Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                },
+            };
+        }
+
         function transactionDashboard(config) {
             return {
                 showModal: config.openModal,
@@ -387,29 +411,50 @@
                 </div>
             </div>
 
-            <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-5 sm:p-6 mb-8 sm:mb-10">
+            <div x-data="businessPosition({
+                    cashProfit: {{ \Illuminate\Support\Js::from((float) $stats['profit']) }},
+                    stockValue: {{ \Illuminate\Support\Js::from((float) $position['stockValue']) }},
+                    udhariNet: {{ \Illuminate\Support\Js::from((float) ($position['receivable'] - $position['payable'])) }}
+                })"
+                class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-5 sm:p-6 mb-8 sm:mb-10">
                 <div class="flex items-center justify-between gap-2 mb-5">
                     <h2 class="text-sm font-bold text-ink-900 dark:text-white uppercase tracking-wide">Business Position</h2>
-                    <span class="text-[11px] text-ink-400 dark:text-ink-500 font-medium">Stock + what's owed, not counted as cash profit</span>
+                    <span class="text-[11px] text-ink-400 dark:text-ink-500 font-medium">Choose what counts toward your final total</span>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-                    <a href="{{ route('stock.index') }}" class="group">
-                        <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1 group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">Stock Value</p>
-                        <h3 class="text-xl sm:text-2xl font-bold text-ink-900 dark:text-white">₹{{ number_format($position['stockValue'], 2) }}</h3>
-                    </a>
-                    <a href="{{ route('udhari.index') }}" class="group">
-                        <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1 group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">Udhari Net</p>
-                        <h3 class="text-xl sm:text-2xl font-bold {{ $position['net'] - $position['stockValue'] >= 0 ? 'text-mint-500' : 'text-rose-500' }}">
-                            {{ $position['receivable'] - $position['payable'] >= 0 ? '+' : '' }}₹{{ number_format($position['receivable'] - $position['payable'], 2) }}
-                        </h3>
-                        <p class="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">₹{{ number_format($position['receivable'], 0) }} owed to you &middot; ₹{{ number_format($position['payable'], 0) }} you owe</p>
-                    </a>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6">
+                    <div>
+                        <a href="{{ route('stock.index') }}" class="group block mb-2">
+                            <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1 group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">Stock Value</p>
+                            <h3 class="text-xl sm:text-2xl font-bold text-ink-900 dark:text-white">₹{{ number_format($position['stockValue'], 2) }}</h3>
+                        </a>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" x-model="includeStock" @change="persist()"
+                                class="w-3.5 h-3.5 rounded border-ink-300 dark:border-ink-600 bg-transparent text-aurora-violet focus:ring-2 focus:ring-aurora-violet/30 focus:ring-offset-0">
+                            <span class="text-[11px] text-ink-400 dark:text-ink-500 font-medium">Include in total</span>
+                        </label>
+                    </div>
+                    <div>
+                        <a href="{{ route('udhari.index') }}" class="group block mb-2">
+                            <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1 group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">Udhari Net</p>
+                            <h3 class="text-xl sm:text-2xl font-bold {{ $position['receivable'] - $position['payable'] >= 0 ? 'text-mint-500' : 'text-rose-500' }}">
+                                {{ $position['receivable'] - $position['payable'] >= 0 ? '+' : '' }}₹{{ number_format($position['receivable'] - $position['payable'], 2) }}
+                            </h3>
+                            <p class="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">₹{{ number_format($position['receivable'], 0) }} owed to you &middot; ₹{{ number_format($position['payable'], 0) }} you owe</p>
+                        </a>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" x-model="includeUdhari" @change="persist()"
+                                class="w-3.5 h-3.5 rounded border-ink-300 dark:border-ink-600 bg-transparent text-aurora-violet focus:ring-2 focus:ring-aurora-violet/30 focus:ring-offset-0">
+                            <span class="text-[11px] text-ink-400 dark:text-ink-500 font-medium">Include in total</span>
+                        </label>
+                    </div>
                     <div>
                         <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1">Total Business Worth</p>
-                        <h3 class="text-xl sm:text-2xl font-bold text-aurora-violet dark:text-fuchsia-400">
-                            {{ $position['totalWorth'] >= 0 ? '+' : '' }}₹{{ number_format($position['totalWorth'], 2) }}
-                        </h3>
-                        <p class="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">Cash Profit + stock + net udhari</p>
+                        <h3 class="text-xl sm:text-2xl font-bold" :class="totalWorth() >= 0 ? 'text-aurora-violet dark:text-fuchsia-400' : 'text-rose-500'" x-text="formatCurrency(totalWorth())"></h3>
+                        <p class="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">
+                            Cash Profit
+                            <template x-if="includeStock"> + stock</template>
+                            <template x-if="includeUdhari"> + net udhari</template>
+                        </p>
                     </div>
                 </div>
             </div>

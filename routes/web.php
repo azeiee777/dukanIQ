@@ -37,6 +37,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/stock/products/{id}', [StockController::class, 'destroyProduct'])->name('stock.products.destroy');
     Route::post('/stock/products/{id}/purchase', [StockController::class, 'purchase'])->name('stock.products.purchase');
     Route::post('/stock/products/{id}/adjust', [StockController::class, 'adjust'])->name('stock.products.adjust');
+    Route::get('/stock/export', [StockController::class, 'export'])->name('stock.export');
 
     // Udhari (V2 module)
     Route::get('/udhari', [UdhariController::class, 'index'])->name('udhari.index');
@@ -46,6 +47,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/udhari/parties/{id}', [UdhariController::class, 'destroyParty'])->name('udhari.parties.destroy');
     Route::post('/udhari/parties/{id}/entries', [UdhariController::class, 'storeEntry'])->name('udhari.entries.store');
     Route::delete('/udhari/entries/{id}', [UdhariController::class, 'destroyEntry'])->name('udhari.entries.destroy');
+    Route::get('/udhari/export', [UdhariController::class, 'export'])->name('udhari.export');
 
     // Reports (V2 module)
     Route::get('/reports', [ReportsController::class, 'index'])->name('reports.index');

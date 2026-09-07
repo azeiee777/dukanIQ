@@ -3,15 +3,36 @@
 namespace App\Http\Controllers;
 
 use App\Services\ProductService;
+use App\Services\SpreadsheetReportService;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class StockController extends Controller
 {
     protected $service;
+    protected $reports;
 
-    public function __construct(ProductService $service)
+    public function __construct(ProductService $service, SpreadsheetReportService $reports)
     {
         $this->service = $service;
+        $this->reports = $reports;
+    }
+
+    public function export()
+    {
+        $spreadsheet = new Spreadsheet();
+        $this->reports->writeStockSheet($spreadsheet, $this->service->listAll(), asNewSheet: false);
+
+        $writer = new Xlsx($spreadsheet);
+        $filename = 'dukaniq-stock-' . now()->format('Y-m-d-His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+        ]);
     }
 
     public function index()

@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\UdhariEntry;
+use App\Services\SpreadsheetReportService;
 use App\Services\UdhariService;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class UdhariController extends Controller
 {
     protected $service;
+    protected $reports;
 
-    public function __construct(UdhariService $service)
+    public function __construct(UdhariService $service, SpreadsheetReportService $reports)
     {
         $this->service = $service;
+        $this->reports = $reports;
     }
 
     public function index()
@@ -20,6 +25,22 @@ class UdhariController extends Controller
         return view('udhari.index', [
             'parties' => $this->service->listParties(),
             'totals' => $this->service->totals(),
+        ]);
+    }
+
+    public function export()
+    {
+        $spreadsheet = new Spreadsheet();
+        $this->reports->writeUdhariSheet($spreadsheet, $this->service->listParties(), $this->service->totals(), asNewSheet: false);
+
+        $writer = new Xlsx($spreadsheet);
+        $filename = 'dukaniq-udhari-' . now()->format('Y-m-d-His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
         ]);
     }
 

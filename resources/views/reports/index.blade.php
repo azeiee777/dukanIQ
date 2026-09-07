@@ -13,8 +13,8 @@
                     </svg>
                 </div>
                 <div class="min-w-0">
-                    <h2 class="text-lg font-bold text-ink-900 dark:text-white">Sales &amp; Expenses Ledger</h2>
-                    <p class="text-sm text-ink-500 dark:text-ink-400">Branded two-column Excel report with category subtotals and a final profit/loss calculation.</p>
+                    <h2 class="text-lg font-bold text-ink-900 dark:text-white">Full Business Report</h2>
+                    <p class="text-sm text-ink-500 dark:text-ink-400">Sales &amp; Expenses ledger, plus Stock and Udhari sheets, all in one branded Excel workbook.</p>
                 </div>
             </div>
 
@@ -28,17 +28,35 @@
         </div>
 
         <p class="text-xs text-ink-400 dark:text-ink-500 mt-4 px-1">
-            Want a specific date range or category instead? Head to the Dashboard, set your filters, then use Export there.
+            Want a specific date range or category for the ledger instead? Head to the Dashboard, set your filters, then use Export there.
         </p>
 
-        <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4 opacity-60">
-            <div class="bg-white/50 dark:bg-ink-900/30 glass-panel rounded-3xl border border-dashed border-ink-300 dark:border-ink-700 p-6">
-                <h3 class="font-bold text-ink-700 dark:text-ink-300 mb-1">Stock Report</h3>
-                <p class="text-sm text-ink-500 dark:text-ink-400">Coming soon — inventory value and movement history.</p>
+        <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-6 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
+                <div class="min-w-0">
+                    <h3 class="font-bold text-ink-900 dark:text-white mb-1">Stock Report</h3>
+                    <p class="text-sm text-ink-500 dark:text-ink-400">Every product, cost/sell price, quantity, and total stock value.</p>
+                </div>
+                <a href="{{ route('stock.export') }}"
+                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-ink-700 dark:text-ink-200 bg-white/70 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 hover:border-aurora-violet/40 hover:text-aurora-violet dark:hover:text-fuchsia-400 transition-all flex-shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Export
+                </a>
             </div>
-            <div class="bg-white/50 dark:bg-ink-900/30 glass-panel rounded-3xl border border-dashed border-ink-300 dark:border-ink-700 p-6">
-                <h3 class="font-bold text-ink-700 dark:text-ink-300 mb-1">Udhari Report</h3>
-                <p class="text-sm text-ink-500 dark:text-ink-400">Coming soon — full receivables and payables ledger.</p>
+            <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-6 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
+                <div class="min-w-0">
+                    <h3 class="font-bold text-ink-900 dark:text-white mb-1">Udhari Report</h3>
+                    <p class="text-sm text-ink-500 dark:text-ink-400">Every party's balance, plus total receivables and payables.</p>
+                </div>
+                <a href="{{ route('udhari.export') }}"
+                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-ink-700 dark:text-ink-200 bg-white/70 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 hover:border-aurora-violet/40 hover:text-aurora-violet dark:hover:text-fuchsia-400 transition-all flex-shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Export
+                </a>
             </div>
         </div>
     </div>
