@@ -60,28 +60,26 @@
 
             @forelse ($parties as $party)
                 @php $balance = $party->balance(); @endphp
-                <a href="{{ route('udhari.parties.show', $party->id) }}"
-                    class="px-6 py-4 flex items-center justify-between gap-4 border-b border-ink-100 dark:border-ink-800/50 last:border-b-0 hover:bg-ink-50/70 dark:hover:bg-ink-800/40 transition-colors">
-                    <div class="min-w-0">
-                        <p class="font-semibold text-ink-900 dark:text-white truncate">{{ $party->name }}</p>
-                        @if ($party->phone)
-                            <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">{{ $party->phone }}</p>
-                        @endif
-                    </div>
-                    <div class="text-right flex-shrink-0 flex items-center gap-3">
-                        <div>
-                            <p class="font-bold {{ $balance > 0 ? 'text-mint-500' : ($balance < 0 ? 'text-rose-500' : 'text-ink-400') }}">
-                                {{ $balance == 0 ? 'Settled' : '₹' . number_format(abs($balance), 2) }}
-                            </p>
-                            @if ($balance != 0)
-                                <p class="text-[11px] font-semibold text-ink-400 uppercase tracking-wide">{{ $balance > 0 ? 'Owes You' : 'You Owe' }}</p>
-                            @endif
+                <div class="px-4 sm:px-6 py-4 flex items-center justify-between gap-3 border-b border-ink-100 dark:border-ink-800/50 last:border-b-0 hover:bg-ink-50/70 dark:hover:bg-ink-800/40 transition-colors">
+                    <a href="{{ route('udhari.parties.show', $party->id) }}" class="min-w-0 flex-1 flex items-center gap-3 group">
+                        <div class="w-10 h-10 rounded-xl bg-aurora-gradient-soft flex items-center justify-center flex-shrink-0 text-aurora-violet dark:text-fuchsia-400 font-bold text-sm">
+                            {{ strtoupper(substr($party->name, 0, 1)) }}
                         </div>
-                        <svg class="w-4 h-4 text-ink-300 dark:text-ink-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                        <div class="min-w-0">
+                            <p class="font-semibold text-ink-900 dark:text-white truncate group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">{{ $party->name }}</p>
+                            <p class="text-xs {{ $balance > 0 ? 'text-mint-500' : ($balance < 0 ? 'text-rose-500' : 'text-ink-400') }} font-semibold mt-0.5">
+                                {{ $balance == 0 ? 'Settled' : ($balance > 0 ? 'Owes you ₹' . number_format($balance, 2) : 'You owe ₹' . number_format(abs($balance), 2)) }}
+                            </p>
+                        </div>
+                    </a>
+                    <a href="{{ route('udhari.parties.show', $party->id) }}"
+                        class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-aurora-gradient hover:brightness-110 shadow-glow-violet transition-all flex-shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14m7-7H5"></path>
                         </svg>
-                    </div>
-                </a>
+                        <span class="hidden sm:inline">Add Entry</span>
+                    </a>
+                </div>
             @empty
                 <div class="text-center py-16 px-6">
                     <div class="w-16 h-16 bg-aurora-gradient-soft rounded-2xl flex items-center justify-center mx-auto mb-5">

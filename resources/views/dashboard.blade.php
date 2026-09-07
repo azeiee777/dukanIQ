@@ -387,6 +387,33 @@
                 </div>
             </div>
 
+            <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-5 sm:p-6 mb-8 sm:mb-10">
+                <div class="flex items-center justify-between gap-2 mb-5">
+                    <h2 class="text-sm font-bold text-ink-900 dark:text-white uppercase tracking-wide">Business Position</h2>
+                    <span class="text-[11px] text-ink-400 dark:text-ink-500 font-medium">Stock + what's owed, not counted as cash profit</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+                    <a href="{{ route('stock.index') }}" class="group">
+                        <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1 group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">Stock Value</p>
+                        <h3 class="text-xl sm:text-2xl font-bold text-ink-900 dark:text-white">₹{{ number_format($position['stockValue'], 2) }}</h3>
+                    </a>
+                    <a href="{{ route('udhari.index') }}" class="group">
+                        <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1 group-hover:text-aurora-violet dark:group-hover:text-fuchsia-400 transition-colors">Udhari Net</p>
+                        <h3 class="text-xl sm:text-2xl font-bold {{ $position['net'] - $position['stockValue'] >= 0 ? 'text-mint-500' : 'text-rose-500' }}">
+                            {{ $position['receivable'] - $position['payable'] >= 0 ? '+' : '' }}₹{{ number_format($position['receivable'] - $position['payable'], 2) }}
+                        </h3>
+                        <p class="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">₹{{ number_format($position['receivable'], 0) }} owed to you &middot; ₹{{ number_format($position['payable'], 0) }} you owe</p>
+                    </a>
+                    <div>
+                        <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1">Total Business Worth</p>
+                        <h3 class="text-xl sm:text-2xl font-bold text-aurora-violet dark:text-fuchsia-400">
+                            {{ $position['totalWorth'] >= 0 ? '+' : '' }}₹{{ number_format($position['totalWorth'], 2) }}
+                        </h3>
+                        <p class="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">Cash Profit + stock + net udhari</p>
+                    </div>
+                </div>
+            </div>
+
             <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-6">
                 <h2 class="text-lg sm:text-xl font-bold text-ink-900 dark:text-white flex items-center gap-2 whitespace-nowrap">
                     Transactions
