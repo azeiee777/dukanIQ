@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ProductService;
 use App\Services\TransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -14,17 +16,22 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 class TransactionController extends Controller
 {
     protected $service;
+    protected $products;
 
-    public function __construct(TransactionService $service)
+    public function __construct(TransactionService $service, ProductService $products)
     {
         $this->service = $service;
+        $this->products = $products;
     }
 
     public function store(Request $request)
     {
         $validated = $this->validateTransaction($request);
 
-        $this->service->createTransaction($validated);
+        DB::transaction(function () use ($validated) {
+            $transaction = $this->service->createTransaction($validated);
+            $this->applyStockLink($transaction->id, $validated);
+        });
 
         return redirect()->route('dashboard')->with('success', 'Entry added successfully');
     }
@@ -33,15 +40,44 @@ class TransactionController extends Controller
     {
         $validated = $this->validateTransaction($request);
 
-        $this->service->updateTransaction((int) $id, $validated);
+        DB::transaction(function () use ($validated, $id) {
+            // Reverse any existing stock deduction before reapplying, so editing
+            // a linked sale (or removing its product link) never leaves stock wrong.
+            $this->products->reverseSaleDeduction((int) $id);
+
+            $transaction = $this->service->updateTransaction((int) $id, $validated);
+            $this->applyStockLink($transaction->id, $validated);
+        });
 
         return redirect()->route('dashboard')->with('success', 'Entry updated successfully');
     }
 
     public function destroy($id)
     {
-        $this->service->deleteTransaction($id);
+        DB::transaction(function () use ($id) {
+            $this->products->reverseSaleDeduction((int) $id);
+            $this->service->deleteTransaction($id);
+        });
+
         return redirect()->route('dashboard')->with('success', 'Entry deleted successfully');
+    }
+
+    /**
+     * Deducts stock for a sale linked to a product. No-ops for expenses or
+     * sales with no product link.
+     */
+    private function applyStockLink(int $transactionId, array $data): void
+    {
+        if (($data['type'] ?? null) !== 'sale' || empty($data['product_id']) || empty($data['quantity'])) {
+            return;
+        }
+
+        $this->products->recordSaleDeduction(
+            (int) $data['product_id'],
+            (int) $data['quantity'],
+            $data['date'],
+            $transactionId
+        );
     }
 
     public function export(Request $request)
@@ -333,6 +369,8 @@ class TransactionController extends Controller
             'description' => 'required|string|max:255',
             'date' => 'required|date',
             'category' => 'nullable|string|max:50|required_if:type,expense',
+            'product_id' => 'nullable|integer|exists:products,id',
+            'quantity' => 'nullable|integer|min:1|required_with:product_id',
         ]);
     }
 }

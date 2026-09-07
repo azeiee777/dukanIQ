@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ProductService;
 use App\Services\TransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -9,10 +10,12 @@ use Illuminate\Support\Facades\Auth;
 class DashboardController extends Controller
 {
     protected $service;
+    protected $products;
 
-    public function __construct(TransactionService $service)
+    public function __construct(TransactionService $service, ProductService $products)
     {
         $this->service = $service;
+        $this->products = $products;
     }
 
     public function index(Request $request)
@@ -29,6 +32,7 @@ class DashboardController extends Controller
 
         return view('dashboard', [
             'transactions' => $transactions,
+            'products' => $this->products->listAll(true),
             'stats' => [
                 'income' => $income,
                 'expense' => $expense,

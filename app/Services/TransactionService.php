@@ -81,6 +81,10 @@ class TransactionService
     {
         if ($data['type'] === 'sale') {
             $data['category'] = self::SALE_CATEGORY;
+        } else {
+            // Product links only make sense for sales fulfilled from stock.
+            $data['product_id'] = null;
+            $data['quantity'] = null;
         }
 
         return $data;

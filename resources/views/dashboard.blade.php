@@ -16,6 +16,8 @@
             'date' => old('date', $editingTransaction?->date?->format('Y-m-d') ?? $defaultFormDate),
             'description' => old('description', $editingTransaction?->description ?? ''),
             'category' => old('category', $editingTransaction?->category ?? 'Sales'),
+            'product_id' => old('product_id', $editingTransaction?->product_id ?? ''),
+            'quantity' => old('quantity', $editingTransaction?->quantity ? (string) $editingTransaction->quantity : ''),
         ];
 
         if (($initialForm['type'] ?? 'sale') === 'sale') {
@@ -128,6 +130,7 @@
                 createUrl: config.createUrl,
                 transactionBaseUrl: config.transactionBaseUrl,
                 expenseCategories: config.expenseCategories,
+                products: config.products,
                 defaultDate: config.defaultDate,
                 form: { ...config.defaultForm },
                 submitting: false,
@@ -143,6 +146,8 @@
                         date: this.defaultDate,
                         description: '',
                         category: 'Sales',
+                        product_id: '',
+                        quantity: '',
                     };
 
                     this.submitting = false;
@@ -157,6 +162,8 @@
                         date: transaction.date,
                         description: transaction.description,
                         category: transaction.category || (transaction.type === 'expense' ? this.expenseCategories[0] : 'Sales'),
+                        product_id: transaction.product_id ?? '',
+                        quantity: transaction.quantity ? String(transaction.quantity) : '',
                     };
 
                     this.syncCategoryWithType();
@@ -172,9 +179,35 @@
                         return;
                     }
 
+                    this.form.product_id = '';
+                    this.form.quantity = '';
+
                     if (!this.expenseCategories.includes(this.form.category)) {
                         this.form.category = this.expenseCategories[0];
                     }
+                },
+                selectedProduct() {
+                    return this.products.find((p) => String(p.id) === String(this.form.product_id)) ?? null;
+                },
+                onProductChange() {
+                    const product = this.selectedProduct();
+
+                    if (!product) {
+                        this.form.quantity = '';
+                        return;
+                    }
+
+                    this.form.quantity = this.form.quantity || '1';
+                    this.recalculateAmount();
+                },
+                recalculateAmount() {
+                    const product = this.selectedProduct();
+
+                    if (!product || !this.form.quantity) {
+                        return;
+                    }
+
+                    this.form.amount = (parseFloat(product.sell_price) * parseInt(this.form.quantity || 0, 10)).toFixed(2);
                 },
                 formAction() {
                     return this.form.mode === 'edit' && this.form.id
@@ -197,6 +230,7 @@
         createUrl: {{ \Illuminate\Support\Js::from(route('transactions.store')) }},
         transactionBaseUrl: {{ \Illuminate\Support\Js::from(url('/transactions')) }},
         expenseCategories: {{ \Illuminate\Support\Js::from($expenseCategories) }},
+        products: {{ \Illuminate\Support\Js::from($products->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sell_price' => (string) $p->sell_price, 'quantity' => $p->quantity])) }},
         defaultDate: {{ \Illuminate\Support\Js::from($defaultFormDate) }},
         defaultForm: {{ \Illuminate\Support\Js::from($initialForm) }}
     })" x-init="init()" x-on:keydown.escape.window="closeModal()" class="relative min-h-screen">
@@ -487,6 +521,8 @@
                                         'date' => $dateObj->format('Y-m-d'),
                                         'description' => $t->description,
                                         'category' => $t->category,
+                                        'product_id' => $t->product_id,
+                                        'quantity' => $t->quantity,
                                     ]) }})"
                                     class="p-2.5 sm:p-2 rounded-lg text-ink-400 dark:text-ink-500 hover:text-aurora-violet hover:bg-aurora-gradient-soft active:brightness-95 transition-all"
                                     title="Edit entry" aria-label="Edit entry">
@@ -598,6 +634,8 @@
                             <input type="hidden" name="transaction_id" :value="form.id ?? ''">
                             <input type="hidden" name="type" x-model="form.type">
                             <input type="hidden" name="category" :value="form.type === 'sale' ? 'Sales' : form.category">
+                            <input type="hidden" name="product_id" :value="form.type === 'sale' ? form.product_id : ''">
+                            <input type="hidden" name="quantity" :value="form.type === 'sale' && form.product_id ? form.quantity : ''">
 
                             <div class="grid grid-cols-2 gap-2 p-1 bg-ink-100 dark:bg-ink-800 rounded-2xl">
                                 <button type="button" @click="form.type = 'sale'; syncCategoryWithType()"
@@ -614,6 +652,26 @@
                                     class="py-3 text-sm font-semibold rounded-xl transition-all duration-200">
                                     Expense
                                 </button>
+                            </div>
+
+                            <div x-show="form.type === 'sale' && products.length > 0" x-transition>
+                                <label
+                                    class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Link to Product (optional)</label>
+                                <select x-model="form.product_id" @change="onProductChange()"
+                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
+                                    <option value="">No product — manual entry</option>
+                                    <template x-for="product in products" :key="product.id">
+                                        <option :value="product.id" x-text="`${product.name} (${product.quantity} in stock)`"></option>
+                                    </template>
+                                </select>
+
+                                <div x-show="form.product_id" x-transition class="mt-3">
+                                    <label
+                                        class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Quantity Sold</label>
+                                    <input type="number" x-model="form.quantity" @input="recalculateAmount()" min="1" step="1"
+                                        :max="selectedProduct() ? selectedProduct().quantity : null"
+                                        class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
+                                </div>
                             </div>
 
                             <div>
