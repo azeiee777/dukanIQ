@@ -1,63 +1,60 @@
 <x-app-layout>
-    <div class="pb-4">
-        <div class="mb-8">
-            <h1 class="text-2xl sm:text-3xl font-bold text-ink-900 dark:text-white tracking-tight mb-2">Reports</h1>
-            <p class="text-ink-500 dark:text-ink-400 font-medium">Export your ledger as a professional, ready-to-share spreadsheet.</p>
+    <div x-data="{ period: 'all' }" class="animate-fade-up">
+        <x-page-header title="Reports" subtitle="Download your books as clean, ready-to-share Excel workbooks." />
+
+        <section class="hero-card" aria-labelledby="full-report-heading">
+            <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+                <div class="max-w-md">
+                    <span class="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-inset ring-white/15">
+                        <x-icon name="table" class="h-5 w-5" />
+                    </span>
+                    <h2 id="full-report-heading" class="text-xl font-bold tracking-tight sm:text-2xl">Full business report</h2>
+                    <p class="mt-1.5 text-sm text-white/60">Sales &amp; expenses ledger plus Stock and Udhari sheets — all in one workbook.</p>
+                </div>
+
+                <div class="w-full lg:w-auto">
+                    <p class="mb-2 text-2xs font-semibold uppercase tracking-[0.14em] text-white/50">Ledger period</p>
+                    <div class="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.06] p-1 ring-1 ring-inset ring-white/10">
+                        @foreach (['all' => 'All time', 'month' => 'This month', 'today' => 'Today'] as $key => $label)
+                            <button type="button" @click="period = '{{ $key }}'"
+                                :class="period === '{{ $key }}' ? 'bg-white text-ink-900 shadow-sm' : 'text-white/70 hover:text-white'"
+                                class="min-h-[40px] rounded-xl px-3 text-xs font-semibold transition">{{ $label }}</button>
+                        @endforeach
+                    </div>
+                    @foreach (['all', 'month', 'today'] as $key)
+                        <a x-show="period === '{{ $key }}'" @if ($key !== 'all') x-cloak @endif
+                            href="{{ route('transactions.export', ['date' => $key]) }}"
+                            class="btn btn-lg btn-block mt-3 bg-white text-ink-900 hover:bg-ink-100">
+                            <x-icon name="download" class="h-4 w-4" /> Download report
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            @foreach ([
+                ['route' => 'stock.export', 'title' => 'Stock report', 'body' => 'Every product with cost and sell price, quantity and total stock value.', 'icon' => 'box', 'tone' => 'brand'],
+                ['route' => 'udhari.export', 'title' => 'Udhari report', 'body' => "Every party's balance, plus total receivables and payables.", 'icon' => 'exchange', 'tone' => 'success'],
+            ] as $report)
+                <a href="{{ route($report['route']) }}" class="card card-pad group flex items-center gap-4 transition hover:shadow-card-hover">
+                    <span class="tile tile-{{ $report['tone'] }} h-12 w-12 rounded-2xl"><x-icon :name="$report['icon']" /></span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-[0.95rem] font-bold text-ink-900 dark:text-white">{{ $report['title'] }}</span>
+                        <span class="mt-0.5 block text-sm text-ink-500 dark:text-ink-400">{{ $report['body'] }}</span>
+                    </span>
+                    <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-ink-100 text-ink-600 transition group-hover:bg-brand-600 group-hover:text-white dark:bg-white/[0.06] dark:text-ink-300">
+                        <x-icon name="download" class="h-4 w-4" />
+                    </span>
+                </a>
+            @endforeach
         </div>
 
-        <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center gap-6 justify-between">
-            <div class="flex items-center gap-4 min-w-0">
-                <div class="w-14 h-14 rounded-2xl bg-aurora-gradient shadow-glow-violet flex items-center justify-center flex-shrink-0">
-                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                </div>
-                <div class="min-w-0">
-                    <h2 class="text-lg font-bold text-ink-900 dark:text-white">Full Business Report</h2>
-                    <p class="text-sm text-ink-500 dark:text-ink-400">Sales &amp; Expenses ledger, plus Stock and Udhari sheets, all in one branded Excel workbook.</p>
-                </div>
-            </div>
-
-            <a href="{{ route('transactions.export', ['date' => 'all']) }}"
-                class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm text-white bg-aurora-gradient hover:brightness-110 shadow-glow-violet transition-all duration-200 transform active:scale-[0.98] flex-shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                Export All Time
-            </a>
-        </div>
-
-        <p class="text-xs text-ink-400 dark:text-ink-500 mt-4 px-1">
-            Want a specific date range or category for the ledger instead? Head to the Dashboard, set your filters, then use Export there.
-        </p>
-
-        <div class="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-6 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
-                <div class="min-w-0">
-                    <h3 class="font-bold text-ink-900 dark:text-white mb-1">Stock Report</h3>
-                    <p class="text-sm text-ink-500 dark:text-ink-400">Every product, cost/sell price, quantity, and total stock value.</p>
-                </div>
-                <a href="{{ route('stock.export') }}"
-                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-ink-700 dark:text-ink-200 bg-white/70 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 hover:border-aurora-violet/40 hover:text-aurora-violet dark:hover:text-fuchsia-400 transition-all flex-shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                    Export
-                </a>
-            </div>
-            <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass p-6 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
-                <div class="min-w-0">
-                    <h3 class="font-bold text-ink-900 dark:text-white mb-1">Udhari Report</h3>
-                    <p class="text-sm text-ink-500 dark:text-ink-400">Every party's balance, plus total receivables and payables.</p>
-                </div>
-                <a href="{{ route('udhari.export') }}"
-                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-ink-700 dark:text-ink-200 bg-white/70 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 hover:border-aurora-violet/40 hover:text-aurora-violet dark:hover:text-fuchsia-400 transition-all flex-shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                    Export
-                </a>
-            </div>
+        <div class="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-ink-200 p-4 text-sm text-ink-500 dark:border-white/10 dark:text-ink-400">
+            <x-icon name="info" class="mt-0.5 h-4 w-4 text-ink-400" />
+            <p>Need a custom date range or a single expense category? Set the filters on the
+                <a href="{{ route('dashboard') }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Overview</a>
+                and use Export there — the file matches exactly what you see.</p>
         </div>
     </div>
 </x-app-layout>
