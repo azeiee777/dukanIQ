@@ -26,10 +26,12 @@
             $initialForm['category'] = $expenseCategories[0];
         }
 
-        // Which period is *actually* applied. TransactionService only filters by
-        // date for a custom range or date=today|month; anything else is all-time.
+        // Which period is actually applied (DashboardController defaults to the
+        // current month; TransactionService treats unknown values as all-time).
         $hasCustomRange = request('start_date') && request('end_date');
-        $activeRange = $hasCustomRange ? 'custom' : (in_array(request('date'), ['today', 'month'], true) ? request('date') : 'all');
+        $activeRange = $hasCustomRange ? 'custom' : (in_array($currentFilters['date'], ['today', 'month'], true) ? $currentFilters['date'] : 'all');
+        // Exports must match what's on screen, including the default period.
+        $exportParams = $hasCustomRange ? request()->all() : array_merge(request()->all(), ['date' => $currentFilters['date']]);
         $rangeLabel = match ($activeRange) {
             'custom' => \Carbon\Carbon::parse(request('start_date'))->format('d M Y') . ' – ' . \Carbon\Carbon::parse(request('end_date'))->format('d M Y'),
             'today' => 'Today',
@@ -206,7 +208,7 @@
         <x-page-header title="Overview">
             <x-slot:eyebrow>Welcome back, {{ $firstName }}</x-slot:eyebrow>
             <x-slot:actions>
-                <a href="{{ route('transactions.export', request()->all()) }}" class="btn btn-secondary">
+                <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-secondary">
                     <x-icon name="download" class="h-4 w-4" /> Export
                 </a>
                 <button type="button" @click="openCreateModal()" class="btn btn-primary">
@@ -355,7 +357,7 @@
                     Transactions
                     <span class="badge badge-neutral tabular-nums">{{ count($transactions) }}</span>
                 </h2>
-                <a href="{{ route('transactions.export', request()->all()) }}" class="btn btn-ghost btn-sm sm:hidden" aria-label="Export transactions">
+                <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-ghost btn-sm sm:hidden" aria-label="Export transactions">
                     <x-icon name="download" class="h-4 w-4" /> Export
                 </a>
             </div>
