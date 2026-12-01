@@ -1,43 +1,16 @@
-﻿<x-guest-layout>
+<x-guest-layout>
     @php
         $isSignup = $purpose === \App\Models\Otp::PURPOSE_SIGNUP;
     @endphp
 
-    <div class="text-center mb-8">
-        <a href="/"
-            class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-aurora-gradient text-white shadow-glow-violet mb-5 hover:scale-105 transition-transform duration-200">
-            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-        </a>
-        <h2 class="text-2xl font-semibold text-ink-900 dark:text-white tracking-tight">
-            {{ $isSignup ? 'Verify Your Email' : 'Login with OTP' }}
-        </h2>
-        <p class="text-ink-500 dark:text-ink-400 text-sm mt-2">
-            {{ $isSignup ? 'Complete your registration by verifying your email' : 'Enter the code sent to your email to sign in' }}
-        </p>
-    </div>
+    <x-auth-header icon="mail" :title="$isSignup ? 'Verify your email' : 'Log in with a code'"
+        :subtitle="$isSignup ? 'Enter the 6-digit code we emailed you to finish creating your account.' : 'Enter the 6-digit code we emailed you to log in.'" />
 
     @if (session('status'))
-        <div
-            class="mb-6 font-medium text-sm text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 p-4 rounded-xl border border-emerald-100 dark:border-emerald-800/50 flex items-center gap-2">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-            </svg>
-            {{ session('status') }}
-        </div>
+        <x-alert>{{ session('status') }}</x-alert>
     @endif
-
     @if (session('error'))
-        <div
-            class="mb-6 font-medium text-sm text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 p-4 rounded-xl border border-rose-100 dark:border-rose-800/50 flex items-center gap-2">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-            </svg>
-            {{ session('error') }}
-        </div>
+        <x-alert type="error">{{ session('error') }}</x-alert>
     @endif
 
     <div x-data="otpVerification({
@@ -48,35 +21,27 @@
     })" x-init="init()" class="space-y-6">
 
         <template x-if="errorMessage">
-            <div
-                class="font-medium text-sm text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 p-4 rounded-xl border border-rose-100 dark:border-rose-800/50 flex items-center gap-2">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                </svg>
+            <div class="alert alert-error" role="alert">
+                <x-icon name="alert-circle" class="mt-0.5 h-4 w-4" />
                 <span x-text="errorMessage"></span>
             </div>
         </template>
 
         <template x-if="noticeMessage">
-            <div
-                class="font-medium text-sm text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 p-4 rounded-xl border border-emerald-100 dark:border-emerald-800/50 flex items-center gap-2">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                </svg>
+            <div class="alert alert-success" role="status">
+                <x-icon name="check-circle" class="mt-0.5 h-4 w-4" />
                 <span x-text="noticeMessage"></span>
             </div>
         </template>
 
         <div>
-            <label for="otp-digit-0"
-                class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wide mb-1.5 ml-1">Verification Code</label>
-            <div class="flex items-center justify-center gap-2 sm:gap-2.5">
+            <label for="otp-digit-0" class="label">Verification code</label>
+            <div class="flex items-center justify-between gap-1.5 sm:gap-2">
                 <template x-for="(digit, index) in otpDigits" :key="index">
                     <input :id="digitInputId(index)" type="text" inputmode="numeric" maxlength="1"
                         :value="digit"
                         :autocomplete="index === 0 ? 'one-time-code' : 'off'"
+                        :aria-label="`Digit ${index + 1}`"
                         @input="handleDigitInput($event, index)"
                         @keydown.backspace="handleBackspace($event, index)"
                         @keydown.delete="handleDelete($event, index)"
@@ -84,52 +49,39 @@
                         @keydown.right.prevent="focusDigit(index + 1)"
                         @focus="selectDigit(index)"
                         @paste="handlePaste($event, index)"
-                        class="h-12 w-10 flex-none rounded-2xl border border-ink-200/90 bg-white/95 text-center text-lg font-bold tracking-[0.08em] text-ink-900 outline-none ring-1 ring-white/90 transition-all duration-200 shadow-[0_12px_24px_-18px_rgba(124,58,237,0.5),inset_0_1px_0_rgba(255,255,255,0.9)] focus:-translate-y-0.5 focus:border-violet-400 focus:ring-2 focus:ring-violet-500/20 focus:shadow-[0_18px_30px_-18px_rgba(109,40,217,0.55)] dark:border-ink-700 dark:bg-ink-950/90 dark:text-white dark:ring-ink-800/80 sm:h-14 sm:w-11 sm:text-xl"
-                        :class="(digit ? 'border-violet-300/90 text-violet-600 shadow-[0_16px_28px_-18px_rgba(109,40,217,0.55),inset_0_1px_0_rgba(255,255,255,0.9)] dark:border-violet-500/50 dark:text-violet-300' : 'text-ink-400 dark:text-ink-500') + (index === 2 ? ' mr-2.5 sm:mr-3.5' : '')">
+                        class="input h-14 min-h-0 w-full min-w-0 max-w-[3.25rem] px-0 text-center text-xl font-bold tabular-nums sm:h-16 sm:text-2xl"
+                        :class="(digit ? '!border-brand-500 text-brand-700 dark:!border-brand-400 dark:text-brand-200' : '') + (index === 2 ? ' mr-2 sm:mr-3' : '')">
                 </template>
             </div>
-            <p class="text-xs text-ink-500 dark:text-ink-400 mt-2 text-center">
-                Enter the 6-digit code sent to <strong>{{ $email }}</strong>
+            <p class="mt-3 text-sm text-ink-500 dark:text-ink-400">
+                Sent to <span class="font-semibold text-ink-800 dark:text-ink-200">{{ $email }}</span>
             </p>
         </div>
 
         <div class="space-y-3">
-            <button @click="verifyOtp()" :disabled="otp.length !== 6 || loading"
-                :class="otp.length === 6 && !loading ? 'bg-aurora-gradient hover:brightness-110 shadow-glow-violet' : 'bg-ink-300 dark:bg-ink-600 cursor-not-allowed'"
-                class="w-full py-4 rounded-xl font-semibold text-white transition-all duration-200 transform active:scale-[0.98] flex items-center justify-center gap-2">
-                <span x-show="!loading">{{ $isSignup ? 'Verify Email' : 'Login with OTP' }}</span>
-                <span x-show="loading" class="flex items-center gap-2">
-                    <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+            <button type="button" @click="verifyOtp()" :disabled="otp.length !== 6 || loading" class="btn btn-primary btn-lg btn-block">
+                <span x-show="!loading">{{ $isSignup ? 'Verify email' : 'Log in' }}</span>
+                <span x-show="loading" x-cloak class="flex items-center gap-2">
+                    <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
                     </svg>
-                    Verifying...
+                    Verifying…
                 </span>
             </button>
 
-            <div class="text-center">
-                <button @click="resendOtp()" :disabled="countdown > 0 || resendLoading"
-                    :class="countdown > 0 || resendLoading ? 'text-ink-400 cursor-not-allowed' : 'text-violet-600 hover:text-violet-700'"
-                    class="text-sm font-medium transition-colors duration-200">
-                    <span x-show="countdown > 0 && !resendLoading" x-text="`Resend code in ${countdown}s`"></span>
-                    <span x-show="countdown <= 0 && !resendLoading">Didn't receive code? Resend</span>
-                    <span x-show="resendLoading" class="flex items-center gap-1 justify-center">
-                        <svg class="animate-spin h-3 w-3" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                        Sending...
-                    </span>
-                </button>
-            </div>
+            <button type="button" @click="resendOtp()" :disabled="countdown > 0 || resendLoading" class="btn btn-ghost btn-block">
+                <span x-show="countdown > 0 && !resendLoading" x-text="`Resend code in ${countdown}s`" class="tabular-nums"></span>
+                <span x-show="countdown <= 0 && !resendLoading" x-cloak>Didn't get it? Resend code</span>
+                <span x-show="resendLoading" x-cloak>Sending…</span>
+            </button>
         </div>
 
-        <div class="text-center">
-            <a href="{{ route('login') }}"
-                class="text-sm text-ink-500 dark:text-ink-400 hover:text-ink-700 dark:hover:text-ink-200 transition-colors duration-200">
-                {{ $isSignup ? '← Back to login' : '← Use password instead' }}
+        <p class="text-center">
+            <a href="{{ route('login') }}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-500 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white">
+                <x-icon name="arrow-left" class="h-4 w-4" /> {{ $isSignup ? 'Back to log in' : 'Use password instead' }}
             </a>
-        </div>
+        </p>
     </div>
 
     <script>

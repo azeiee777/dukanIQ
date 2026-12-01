@@ -1,6 +1,7 @@
 <x-app-layout>
     @php
         $defaultDate = now()->format('Y-m-d');
+        $lowCount = $lowStock->count();
     @endphp
 
     <script>
@@ -10,9 +11,13 @@
                 showPurchaseModal: false,
                 showAdjustModal: false,
                 showDeleteConfirm: false,
+                showActions: false,
                 submitting: false,
+                query: '',
+                onlyLow: false,
                 defaultDate: config.defaultDate,
                 productsBaseUrl: config.productsBaseUrl,
+                active: null,
                 productForm: {
                     mode: 'create',
                     id: null,
@@ -27,7 +32,7 @@
                     productName: '',
                     quantity: '',
                     unit_cost: '',
-                    date: this.defaultDate,
+                    date: config.defaultDate,
                     note: '',
                 },
                 adjustForm: {
@@ -35,11 +40,25 @@
                     productName: '',
                     direction: 'remove',
                     quantity: '',
-                    date: this.defaultDate,
+                    date: config.defaultDate,
                     note: '',
                 },
                 deleteTarget: { id: null, name: '' },
 
+                matches(name, isLow) {
+                    if (this.onlyLow && !isLow) return false;
+                    const q = this.query.trim().toLowerCase();
+                    return !q || name.toLowerCase().includes(q);
+                },
+                openActions(product) {
+                    this.active = product;
+                    this.showActions = true;
+                },
+                fromActions(fn) {
+                    const product = this.active;
+                    this.showActions = false;
+                    this[fn](product);
+                },
                 openAddProduct() {
                     this.productForm = {
                         mode: 'create', id: null, name: '', cost_price: '', sell_price: '',
@@ -82,6 +101,7 @@
                     this.showPurchaseModal = false;
                     this.showAdjustModal = false;
                     this.showDeleteConfirm = false;
+                    this.showActions = false;
                 },
                 productFormAction() {
                     return this.productForm.mode === 'edit'
@@ -101,6 +121,10 @@
                     const qty = parseInt(this.adjustForm.quantity || 0, 10);
                     return this.adjustForm.direction === 'remove' ? -Math.abs(qty) : Math.abs(qty);
                 },
+                purchaseTotal() {
+                    const total = (parseFloat(this.purchaseForm.unit_cost) || 0) * (parseInt(this.purchaseForm.quantity, 10) || 0);
+                    return '₹' + total.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+                },
             };
         }
     </script>
@@ -108,331 +132,322 @@
     <div x-data="stockPage({
         defaultDate: {{ \Illuminate\Support\Js::from($defaultDate) }},
         productsBaseUrl: {{ \Illuminate\Support\Js::from(url('/stock/products')) }}
-    })" x-on:keydown.escape.window="closeAll()" class="pb-4">
+    })" x-on:keydown.escape.window="closeAll()" class="animate-fade-up">
 
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-bold text-ink-900 dark:text-white tracking-tight mb-2">Stock</h1>
-                <p class="text-ink-500 dark:text-ink-400 font-medium">What's currently on your shelves, and what it's worth.</p>
+        <x-page-header title="Stock" subtitle="What's on your shelves, and what it's worth.">
+            <x-slot:actions>
+                <a href="{{ route('stock.export') }}" class="btn btn-secondary">
+                    <x-icon name="download" class="h-4 w-4" /> Export
+                </a>
+                <button type="button" @click="openAddProduct()" class="btn btn-primary">
+                    <x-icon name="plus" class="h-4 w-4" stroke="2.4" /> Add product
+                </button>
+            </x-slot:actions>
+        </x-page-header>
+
+        @if ($errors->any())
+            <div class="alert alert-error mb-5" role="alert">
+                <x-icon name="alert-circle" class="mt-0.5 h-4 w-4" />
+                <div>
+                    <p class="font-semibold">That didn't save. Please check and try again:</p>
+                    <ul class="mt-1 list-disc space-y-0.5 pl-4 font-normal">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
             </div>
-            <button @click="openAddProduct()"
-                class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm text-white bg-aurora-gradient hover:brightness-110 shadow-glow-violet transition-all duration-200 transform active:scale-[0.98]">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14m7-7H5"></path>
-                </svg>
-                Add Product
+        @endif
+
+        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <section class="hero-card col-span-2" aria-label="Stock value">
+                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Total stock value</p>
+                <p class="amount mt-3 text-4xl leading-none sm:text-[2.75rem]"><x-money :value="$stockValue" :decimals="2" /></p>
+                <p class="mt-4 text-xs text-white/50">Valued at cost price across {{ $products->count() }} {{ \Illuminate\Support\Str::plural('product', $products->count()) }}</p>
+            </section>
+
+            <div class="card card-pad flex flex-col justify-between">
+                <span class="tile tile-brand h-9 w-9 rounded-xl"><x-icon name="box" class="h-4 w-4" /></span>
+                <div class="mt-4">
+                    <p class="eyebrow">Products</p>
+                    <p class="amount mt-1 text-2xl text-ink-900 dark:text-white">{{ $products->count() }}</p>
+                </div>
+            </div>
+
+            <button type="button" @click="onlyLow = !onlyLow" :aria-pressed="onlyLow"
+                class="card card-pad flex flex-col justify-between text-left transition hover:shadow-card-hover"
+                :class="onlyLow ? 'ring-2 ring-amber-400' : ''">
+                <span class="tile {{ $lowCount ? 'tile-warning' : 'tile-neutral' }} h-9 w-9 rounded-xl"><x-icon name="warning" class="h-4 w-4" /></span>
+                <div class="mt-4">
+                    <p class="eyebrow">Low stock</p>
+                    <p class="amount mt-1 text-2xl {{ $lowCount ? 'text-amber-600 dark:text-amber-400' : 'text-ink-900 dark:text-white' }}">{{ $lowCount }}</p>
+                </div>
             </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 mb-8">
-            <div class="relative overflow-hidden bg-white/70 dark:bg-ink-900/50 glass-panel p-6 rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass">
-                <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1">Total Stock Value</p>
-                <h3 class="text-3xl font-bold text-ink-900 dark:text-white">₹{{ number_format($stockValue, 2) }}</h3>
-            </div>
-            <div class="relative overflow-hidden bg-white/70 dark:bg-ink-900/50 glass-panel p-6 rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass">
-                <p class="text-ink-500 dark:text-ink-400 text-xs font-semibold uppercase tracking-wider mb-1">Low Stock Items</p>
-                <h3 class="text-3xl font-bold {{ $lowStock->count() > 0 ? 'text-amber-500' : 'text-ink-900 dark:text-white' }}">{{ $lowStock->count() }}</h3>
-            </div>
-        </div>
-
-        <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass overflow-hidden">
-            <div class="px-6 py-5 border-b border-ink-200/70 dark:border-ink-800/70 flex items-center justify-between">
-                <h2 class="text-lg font-bold text-ink-900 dark:text-white">Products</h2>
-                <span class="text-xs font-semibold bg-ink-100 dark:bg-ink-800 text-ink-500 dark:text-ink-400 px-2.5 py-1 rounded-lg">{{ $products->count() }}</span>
+        <section class="mt-8" aria-labelledby="products-heading">
+            <div class="mb-3 flex items-center justify-between gap-3">
+                <h2 id="products-heading" class="flex items-center gap-2 text-lg font-bold tracking-tight text-ink-900 dark:text-white">
+                    Products <span class="badge badge-neutral tabular-nums">{{ $products->count() }}</span>
+                </h2>
+                <a href="{{ route('stock.export') }}" class="btn btn-ghost btn-sm sm:hidden"><x-icon name="download" class="h-4 w-4" /> Export</a>
             </div>
 
-            @forelse ($products as $product)
-                <div class="px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 dark:border-ink-800/50 last:border-b-0">
-                    <div class="min-w-0 flex-1">
-                        <p class="font-semibold text-ink-900 dark:text-white truncate">{{ $product->name }}</p>
-                        <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">
-                            Cost ₹{{ number_format($product->cost_price, 2) }} &middot; Sell ₹{{ number_format($product->sell_price, 2) }}
-                        </p>
+            @if ($products->count())
+                <div class="mb-3 flex gap-2">
+                    <div class="relative flex-1">
+                        <x-icon name="search" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                        <input type="search" x-model="query" placeholder="Search products" class="input input-icon" aria-label="Search products">
                     </div>
-                    <div class="text-right">
-                        <p class="font-bold {{ $product->isLowStock() ? 'text-amber-500' : 'text-ink-900 dark:text-white' }}">{{ $product->quantity }} units</p>
-                        @if ($product->isLowStock())
-                            <p class="text-[11px] font-semibold text-amber-500 uppercase tracking-wide">Low Stock</p>
-                        @endif
-                    </div>
-                    <div class="flex items-center gap-1 ml-auto sm:ml-0">
-                        <button type="button" @click="openPurchase({{ \Illuminate\Support\Js::from(['id' => $product->id, 'name' => $product->name, 'cost_price' => (string) $product->cost_price]) }})"
-                            class="p-2 rounded-lg text-ink-400 dark:text-ink-500 hover:text-mint-500 hover:bg-mint-50 dark:hover:bg-mint-500/10 transition-all"
-                            title="Stock In" aria-label="Stock In">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7L12 3 4 7m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                            </svg>
-                        </button>
-                        <button type="button" @click="openAdjust({{ \Illuminate\Support\Js::from(['id' => $product->id, 'name' => $product->name]) }})"
-                            class="p-2 rounded-lg text-ink-400 dark:text-ink-500 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-all"
-                            title="Adjust Stock" aria-label="Adjust Stock">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
-                            </svg>
-                        </button>
-                        <button type="button" @click="openEditProduct({{ \Illuminate\Support\Js::from(['id' => $product->id, 'name' => $product->name, 'cost_price' => (string) $product->cost_price, 'sell_price' => (string) $product->sell_price, 'low_stock_threshold' => $product->low_stock_threshold]) }})"
-                            class="p-2 rounded-lg text-ink-400 dark:text-ink-500 hover:text-aurora-violet hover:bg-aurora-gradient-soft transition-all"
-                            title="Edit Product" aria-label="Edit Product">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                        </button>
-                        <button type="button" @click="openDeleteConfirm({{ \Illuminate\Support\Js::from(['id' => $product->id, 'name' => $product->name]) }})"
-                            class="p-2 rounded-lg text-ink-400 dark:text-ink-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-all"
-                            title="Delete Product" aria-label="Delete Product">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-            @empty
-                <div class="text-center py-16 px-6">
-                    <div class="w-16 h-16 bg-aurora-gradient-soft rounded-2xl flex items-center justify-center mx-auto mb-5">
-                        <svg class="w-8 h-8 text-aurora-violet dark:text-fuchsia-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7L12 3 4 7m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                        </svg>
-                    </div>
-                    <h3 class="text-lg font-bold text-ink-900 dark:text-white mb-2">No products yet</h3>
-                    <p class="text-ink-500 dark:text-ink-400 max-w-sm mx-auto mb-6">Add your first product to start tracking stock.</p>
-                    <button @click="openAddProduct()"
-                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm text-white bg-aurora-gradient hover:brightness-110 shadow-glow-violet transition-all">
-                        Add Product
+                    <button type="button" @click="onlyLow = !onlyLow" :aria-pressed="onlyLow"
+                        class="chip min-h-[48px] rounded-2xl px-4" :class="onlyLow ? 'chip-active' : ''">
+                        <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> Low
                     </button>
                 </div>
-            @endforelse
-        </div>
+            @endif
 
-        {{-- Add / Edit Product modal --}}
-        <div x-show="showProductModal" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showProductModal" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-end sm:items-center justify-center">
-                <div class="w-full sm:p-4">
-                    <div x-show="showProductModal" x-transition:enter="transition ease-out duration-300"
-                        x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave="transition ease-in duration-200"
-                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        class="w-full sm:max-w-md sm:mx-auto bg-white/90 dark:bg-ink-850/90 glass-panel rounded-t-3xl sm:rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden max-h-[92vh] overflow-y-auto">
-                        <div class="sm:hidden flex justify-center pt-3 pb-1">
-                            <div class="w-10 h-1.5 rounded-full bg-ink-300 dark:bg-ink-700"></div>
-                        </div>
-                        <div class="px-6 sm:px-8 py-5 sm:py-6 border-b border-ink-100 dark:border-ink-800 flex justify-between items-center">
-                            <h3 class="text-lg sm:text-xl font-bold text-ink-900 dark:text-white" x-text="productForm.mode === 'edit' ? 'Edit Product' : 'Add Product'"></h3>
-                            <button @click="closeAll()" class="text-ink-400 hover:text-ink-600 dark:hover:text-ink-200 transition-colors">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                                </svg>
-                            </button>
-                        </div>
-
-                        @if ($errors->any())
-                            <div class="mx-6 sm:mx-8 mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-                                <ul class="space-y-1">
-                                    @foreach ($errors->all() as $error)
-                                        <li>{{ $error }}</li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endif
-
-                        <form method="POST" x-bind:action="productFormAction()" class="p-6 sm:p-8 space-y-5" @submit="submitting = true">
-                            @csrf
-                            <template x-if="productForm.mode === 'edit'">
-                                <input type="hidden" name="_method" value="PUT">
-                            </template>
-
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Product Name</label>
-                                <input type="text" name="name" x-model="productForm.name" required placeholder="e.g. Basmati Rice 5kg"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-
-                            <div class="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Cost Price</label>
-                                    <input type="number" name="cost_price" x-model="productForm.cost_price" required step="0.01" min="0" placeholder="0.00"
-                                        class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Sell Price</label>
-                                    <input type="number" name="sell_price" x-model="productForm.sell_price" required step="0.01" min="0" placeholder="0.00"
-                                        class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Low Stock Alert Below</label>
-                                <input type="number" name="low_stock_threshold" x-model="productForm.low_stock_threshold" required min="0" step="1"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-
-                            <div x-show="productForm.mode === 'create'" x-transition>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Opening Stock (optional)</label>
-                                <input type="number" name="opening_quantity" x-model="productForm.opening_quantity" min="0" step="1" placeholder="0"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-
-                            <div class="pt-2 safe-bottom">
-                                <button type="submit" :disabled="submitting"
-                                    :class="submitting ? 'opacity-70 cursor-not-allowed' : 'hover:brightness-110 active:scale-[0.98]'"
-                                    class="w-full py-4 rounded-xl font-semibold text-white bg-aurora-gradient shadow-glow-violet transition-all transform">
-                                    <span x-text="productForm.mode === 'edit' ? 'Update Product' : 'Add Product'"></span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- Stock In (Purchase) modal --}}
-        <div x-show="showPurchaseModal" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showPurchaseModal" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-end sm:items-center justify-center">
-                <div class="w-full sm:p-4">
-                    <div x-show="showPurchaseModal" x-transition:enter="transition ease-out duration-300"
-                        x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave="transition ease-in duration-200"
-                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        class="w-full sm:max-w-md sm:mx-auto bg-white/90 dark:bg-ink-850/90 glass-panel rounded-t-3xl sm:rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden max-h-[92vh] overflow-y-auto">
-                        <div class="sm:hidden flex justify-center pt-3 pb-1">
-                            <div class="w-10 h-1.5 rounded-full bg-ink-300 dark:bg-ink-700"></div>
-                        </div>
-                        <div class="px-6 sm:px-8 py-5 sm:py-6 border-b border-ink-100 dark:border-ink-800">
-                            <h3 class="text-lg sm:text-xl font-bold text-ink-900 dark:text-white">Stock In</h3>
-                            <p class="text-sm text-ink-500 dark:text-ink-400 mt-1" x-text="purchaseForm.productName"></p>
-                        </div>
-
-                        <form method="POST" x-bind:action="purchaseFormAction()" class="p-6 sm:p-8 space-y-5" @submit="submitting = true">
-                            @csrf
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Quantity Received</label>
-                                <input type="number" name="quantity" x-model="purchaseForm.quantity" required min="1" step="1" placeholder="0"
-                                    class="w-full px-4 py-3 text-lg font-bold rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Cost per Unit</label>
-                                <input type="number" name="unit_cost" x-model="purchaseForm.unit_cost" required min="0" step="0.01" placeholder="0.00"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Date</label>
-                                <input type="date" name="date" x-model="purchaseForm.date" required
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Note (optional)</label>
-                                <input type="text" name="note" x-model="purchaseForm.note" placeholder="e.g. Supplier name"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div class="pt-2 safe-bottom">
-                                <button type="submit" :disabled="submitting"
-                                    :class="submitting ? 'opacity-70 cursor-not-allowed' : 'hover:brightness-110 active:scale-[0.98]'"
-                                    class="w-full py-4 rounded-xl font-semibold text-white bg-mint-500 shadow-lg shadow-mint-500/30 transition-all transform">
-                                    Add Stock
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- Adjust Stock modal --}}
-        <div x-show="showAdjustModal" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showAdjustModal" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-end sm:items-center justify-center">
-                <div class="w-full sm:p-4">
-                    <div x-show="showAdjustModal" x-transition:enter="transition ease-out duration-300"
-                        x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave="transition ease-in duration-200"
-                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        class="w-full sm:max-w-md sm:mx-auto bg-white/90 dark:bg-ink-850/90 glass-panel rounded-t-3xl sm:rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden max-h-[92vh] overflow-y-auto">
-                        <div class="sm:hidden flex justify-center pt-3 pb-1">
-                            <div class="w-10 h-1.5 rounded-full bg-ink-300 dark:bg-ink-700"></div>
-                        </div>
-                        <div class="px-6 sm:px-8 py-5 sm:py-6 border-b border-ink-100 dark:border-ink-800">
-                            <h3 class="text-lg sm:text-xl font-bold text-ink-900 dark:text-white">Adjust Stock</h3>
-                            <p class="text-sm text-ink-500 dark:text-ink-400 mt-1" x-text="adjustForm.productName"></p>
-                        </div>
-
-                        <form method="POST" x-bind:action="adjustFormAction()" class="p-6 sm:p-8 space-y-5" @submit="submitting = true">
-                            @csrf
-                            <input type="hidden" name="quantity" :value="adjustSignedQuantity()">
-
-                            <div class="grid grid-cols-2 gap-2 p-1 bg-ink-100 dark:bg-ink-800 rounded-2xl">
-                                <button type="button" @click="adjustForm.direction = 'remove'"
-                                    :class="adjustForm.direction === 'remove' ? 'bg-white dark:bg-ink-700 text-rose-500 shadow-sm' : 'text-ink-500 dark:text-ink-400'"
-                                    class="py-3 text-sm font-semibold rounded-xl transition-all duration-200">
-                                    Remove (damage, loss)
-                                </button>
-                                <button type="button" @click="adjustForm.direction = 'add'"
-                                    :class="adjustForm.direction === 'add' ? 'bg-white dark:bg-ink-700 text-mint-500 shadow-sm' : 'text-ink-500 dark:text-ink-400'"
-                                    class="py-3 text-sm font-semibold rounded-xl transition-all duration-200">
-                                    Add (correction)
-                                </button>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Quantity</label>
-                                <input type="number" x-model="adjustForm.quantity" required min="1" step="1" placeholder="0"
-                                    class="w-full px-4 py-3 text-lg font-bold rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Date</label>
-                                <input type="date" name="date" x-model="adjustForm.date" required
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Reason</label>
-                                <input type="text" name="note" x-model="adjustForm.note" placeholder="e.g. Damaged in transit"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div class="pt-2 safe-bottom">
-                                <button type="submit" :disabled="submitting"
-                                    :class="submitting ? 'opacity-70 cursor-not-allowed' : 'hover:brightness-110 active:scale-[0.98]'"
-                                    class="w-full py-4 rounded-xl font-semibold text-white bg-amber-500 shadow-lg shadow-amber-500/30 transition-all transform">
-                                    Save Adjustment
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- Delete confirmation modal --}}
-        <div x-show="showDeleteConfirm" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showDeleteConfirm" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-center justify-center p-4">
-                <div x-show="showDeleteConfirm" x-transition
-                    class="w-full max-w-sm bg-white/90 dark:bg-ink-850/90 glass-panel rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden p-6 sm:p-8">
-                    <h3 class="text-lg font-bold text-ink-900 dark:text-white mb-2">Delete Product?</h3>
-                    <p class="text-sm text-ink-500 dark:text-ink-400 mb-6">
-                        This will permanently remove <span class="font-semibold" x-text="deleteTarget.name"></span> and its stock history. This can't be undone.
-                    </p>
-                    <div class="flex gap-3">
-                        <button type="button" @click="closeAll()"
-                            class="flex-1 py-3 rounded-xl font-semibold text-sm text-ink-700 dark:text-ink-200 bg-ink-100 dark:bg-ink-800 hover:bg-ink-200 dark:hover:bg-ink-700 transition-all">
-                            Cancel
+            <div class="card list overflow-hidden">
+                @forelse ($products as $product)
+                    @php
+                        $isLow = $product->isLowStock();
+                        $payload = [
+                            'id' => $product->id,
+                            'name' => $product->name,
+                            'cost_price' => (string) $product->cost_price,
+                            'sell_price' => (string) $product->sell_price,
+                            'low_stock_threshold' => $product->low_stock_threshold,
+                            'quantity' => $product->quantity,
+                        ];
+                        $marginPct = (float) $product->sell_price > 0
+                            ? round((((float) $product->sell_price - (float) $product->cost_price) / (float) $product->sell_price) * 100)
+                            : null;
+                    @endphp
+                    <div class="flex items-center" x-show="matches({{ \Illuminate\Support\Js::from($product->name) }}, {{ $isLow ? 'true' : 'false' }})">
+                        <button type="button" @click="openActions({{ \Illuminate\Support\Js::from($payload) }})"
+                            class="list-row list-row-interactive min-w-0 flex-1 text-left">
+                            <span class="tile {{ $isLow ? 'tile-warning' : 'tile-neutral' }}">{{ mb_strtoupper(mb_substr($product->name, 0, 1)) }}</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-sm font-semibold text-ink-900 dark:text-white">{{ $product->name }}</span>
+                                <span class="mt-0.5 block truncate text-xs text-ink-500 dark:text-ink-400">
+                                    <span class="tabular-nums">Cost <x-money :value="$product->cost_price" :decimals="2" /> · Sell <x-money :value="$product->sell_price" :decimals="2" /></span>
+                                    @if ($marginPct !== null)
+                                        <span class="hidden sm:inline">· {{ $marginPct }}% margin</span>
+                                    @endif
+                                </span>
+                            </span>
+                            <span class="flex flex-col items-end gap-1">
+                                <span class="amount text-[0.95rem] {{ $isLow ? 'text-amber-600 dark:text-amber-400' : 'text-ink-900 dark:text-white' }}">
+                                    {{ number_format($product->quantity) }} <span class="text-xs font-semibold text-ink-400">units</span>
+                                </span>
+                                @if ($isLow)
+                                    <span class="badge badge-warning">Low stock</span>
+                                @endif
+                            </span>
+                            <x-icon name="dots" class="h-5 w-5 text-ink-400 lg:hidden" />
                         </button>
-                        <form method="POST" x-bind:action="deleteFormAction()" class="flex-1">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit"
-                                class="w-full py-3 rounded-xl font-semibold text-sm text-white bg-rose-500 hover:bg-rose-600 shadow-lg shadow-rose-500/25 transition-all">
-                                Delete
+
+                        <div class="hidden items-center gap-1 pr-4 lg:flex">
+                            <button type="button" @click="openPurchase({{ \Illuminate\Support\Js::from($payload) }})" class="icon-btn hover:!bg-mint-50 hover:!text-mint-600 dark:hover:!bg-mint-500/10 dark:hover:!text-mint-400" title="Stock in" aria-label="Stock in {{ $product->name }}">
+                                <x-icon name="inbox-in" class="h-4 w-4" />
                             </button>
-                        </form>
+                            <button type="button" @click="openAdjust({{ \Illuminate\Support\Js::from($payload) }})" class="icon-btn hover:!bg-amber-50 hover:!text-amber-600 dark:hover:!bg-amber-500/10 dark:hover:!text-amber-400" title="Adjust stock" aria-label="Adjust stock for {{ $product->name }}">
+                                <x-icon name="sliders" class="h-4 w-4" />
+                            </button>
+                            <button type="button" @click="openEditProduct({{ \Illuminate\Support\Js::from($payload) }})" class="icon-btn" title="Edit product" aria-label="Edit {{ $product->name }}">
+                                <x-icon name="pencil" class="h-4 w-4" />
+                            </button>
+                            <button type="button" @click="openDeleteConfirm({{ \Illuminate\Support\Js::from($payload) }})" class="icon-btn hover:!bg-rose-50 hover:!text-rose-600 dark:hover:!bg-rose-500/10 dark:hover:!text-rose-400" title="Delete product" aria-label="Delete {{ $product->name }}">
+                                <x-icon name="trash" class="h-4 w-4" />
+                            </button>
+                        </div>
+                    </div>
+                @empty
+                    <div class="flex flex-col items-center px-6 py-14 text-center">
+                        <span class="tile tile-brand mb-4 h-14 w-14 rounded-2xl"><x-icon name="box" class="h-6 w-6" /></span>
+                        <h3 class="text-base font-bold text-ink-900 dark:text-white">No products yet</h3>
+                        <p class="mt-1 max-w-xs text-sm text-ink-500 dark:text-ink-400">Add your first product to track quantity, value and low-stock alerts.</p>
+                        <button type="button" @click="openAddProduct()" class="btn btn-primary mt-5">
+                            <x-icon name="plus" class="h-4 w-4" stroke="2.4" /> Add product
+                        </button>
+                    </div>
+                @endforelse
+            </div>
+
+            @if ($products->count())
+                <p x-show="query || onlyLow" x-cloak class="mt-3 text-center text-xs text-ink-500 dark:text-ink-400">
+                    Filtering products ·
+                    <button type="button" @click="query = ''; onlyLow = false" class="font-semibold text-brand-600 dark:text-brand-400">Clear</button>
+                </p>
+            @endif
+        </section>
+
+        <button type="button" @click="openAddProduct()" class="fab" aria-label="Add product">
+            <x-icon name="plus" class="h-5 w-5" stroke="2.6" /> Product
+        </button>
+
+        {{-- Product actions (touch) --}}
+        <x-sheet show="showActions" title-text="active ? active.name : ''" title="Product"
+            subtitle-text="active ? `${active.quantity} units in stock` : ''">
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" @click="fromActions('openPurchase')" class="card flex flex-col items-start gap-3 p-4 text-left transition active:scale-[0.98]">
+                    <span class="tile tile-success h-10 w-10 rounded-xl"><x-icon name="inbox-in" class="h-5 w-5" /></span>
+                    <span><span class="block text-sm font-bold text-ink-900 dark:text-white">Stock in</span><span class="text-xs text-ink-500 dark:text-ink-400">Record a purchase</span></span>
+                </button>
+                <button type="button" @click="fromActions('openAdjust')" class="card flex flex-col items-start gap-3 p-4 text-left transition active:scale-[0.98]">
+                    <span class="tile tile-warning h-10 w-10 rounded-xl"><x-icon name="sliders" class="h-5 w-5" /></span>
+                    <span><span class="block text-sm font-bold text-ink-900 dark:text-white">Adjust</span><span class="text-xs text-ink-500 dark:text-ink-400">Damage or correction</span></span>
+                </button>
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-3">
+                <button type="button" @click="fromActions('openEditProduct')" class="btn btn-secondary">
+                    <x-icon name="pencil" class="h-4 w-4" /> Edit
+                </button>
+                <button type="button" @click="fromActions('openDeleteConfirm')" class="btn btn-secondary !text-rose-600 dark:!text-rose-400">
+                    <x-icon name="trash" class="h-4 w-4" /> Delete
+                </button>
+            </div>
+        </x-sheet>
+
+        {{-- Add / Edit product --}}
+        <x-sheet show="showProductModal" title-text="productForm.mode === 'edit' ? 'Edit product' : 'Add product'" title="Product">
+            <form method="POST" x-bind:action="productFormAction()" class="space-y-5" @submit="submitting = true">
+                @csrf
+                <template x-if="productForm.mode === 'edit'">
+                    <input type="hidden" name="_method" value="PUT">
+                </template>
+
+                <div>
+                    <label for="p-name" class="label">Product name</label>
+                    <input id="p-name" type="text" name="name" x-model="productForm.name" required placeholder="e.g. Basmati Rice 5kg" class="input" autocomplete="off">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="p-cost" class="label">Cost price</label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-semibold text-ink-400">₹</span>
+                            <input id="p-cost" type="number" name="cost_price" x-model="productForm.cost_price" required step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="input pl-9 tabular-nums">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="p-sell" class="label">Sell price</label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-semibold text-ink-400">₹</span>
+                            <input id="p-sell" type="number" name="sell_price" x-model="productForm.sell_price" required step="0.01" min="0" inputmode="decimal" placeholder="0.00" class="input pl-9 tabular-nums">
+                        </div>
                     </div>
                 </div>
+                <p class="-mt-3 text-xs text-ink-500 dark:text-ink-400"
+                    x-show="parseFloat(productForm.sell_price) > 0 && productForm.cost_price !== ''"
+                    x-text="`Margin ${Math.round(((productForm.sell_price - productForm.cost_price) / productForm.sell_price) * 100)}% · ₹${(productForm.sell_price - productForm.cost_price).toFixed(2)} per unit`"></p>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="p-threshold" class="label">Alert below</label>
+                        <input id="p-threshold" type="number" name="low_stock_threshold" x-model="productForm.low_stock_threshold" required min="0" step="1" inputmode="numeric" class="input tabular-nums">
+                    </div>
+                    <div x-show="productForm.mode === 'create'">
+                        <label for="p-opening" class="label">Opening stock</label>
+                        <input id="p-opening" type="number" name="opening_quantity" x-model="productForm.opening_quantity" min="0" step="1" inputmode="numeric" placeholder="0" class="input tabular-nums">
+                    </div>
+                </div>
+
+                <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg btn-block">
+                    <span x-text="submitting ? 'Saving…' : (productForm.mode === 'edit' ? 'Update product' : 'Add product')">Save</span>
+                </button>
+            </form>
+        </x-sheet>
+
+        {{-- Stock in --}}
+        <x-sheet show="showPurchaseModal" title="Stock in" subtitle-text="purchaseForm.productName">
+            <form method="POST" x-bind:action="purchaseFormAction()" class="space-y-5" @submit="submitting = true">
+                @csrf
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="pu-qty" class="label">Quantity received</label>
+                        <input id="pu-qty" type="number" name="quantity" x-model="purchaseForm.quantity" required min="1" step="1" inputmode="numeric" placeholder="0" class="input text-lg font-bold tabular-nums">
+                    </div>
+                    <div>
+                        <label for="pu-cost" class="label">Cost per unit</label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-semibold text-ink-400">₹</span>
+                            <input id="pu-cost" type="number" name="unit_cost" x-model="purchaseForm.unit_cost" required min="0" step="0.01" inputmode="decimal" placeholder="0.00" class="input pl-9 text-lg font-bold tabular-nums">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between rounded-2xl bg-mint-50 px-4 py-3 text-sm dark:bg-mint-500/10">
+                    <span class="font-medium text-mint-700 dark:text-mint-300">Purchase total</span>
+                    <span class="amount text-mint-700 dark:text-mint-300" x-text="purchaseTotal()"></span>
+                </div>
+                <div>
+                    <label for="pu-date" class="label">Date</label>
+                    <input id="pu-date" type="date" name="date" x-model="purchaseForm.date" required class="input">
+                </div>
+                <div>
+                    <label for="pu-note" class="label">Note <span class="font-normal text-ink-400">(optional)</span></label>
+                    <input id="pu-note" type="text" name="note" x-model="purchaseForm.note" placeholder="e.g. Supplier name" class="input">
+                </div>
+                <button type="submit" :disabled="submitting" class="btn btn-success btn-lg btn-block">
+                    <x-icon name="inbox-in" class="h-4 w-4" /> <span x-text="submitting ? 'Saving…' : 'Add stock'">Add stock</span>
+                </button>
+            </form>
+        </x-sheet>
+
+        {{-- Adjust stock --}}
+        <x-sheet show="showAdjustModal" title="Adjust stock" subtitle-text="adjustForm.productName">
+            <form method="POST" x-bind:action="adjustFormAction()" class="space-y-5" @submit="submitting = true">
+                @csrf
+                <input type="hidden" name="quantity" :value="adjustSignedQuantity()">
+
+                <div class="segmented" role="tablist" aria-label="Adjustment direction">
+                    <button type="button" role="tab" @click="adjustForm.direction = 'remove'" :aria-selected="adjustForm.direction === 'remove'"
+                        :class="adjustForm.direction === 'remove' ? 'segmented-item-active !text-rose-600 dark:!text-rose-400' : ''" class="segmented-item">
+                        <x-icon name="minus" class="h-4 w-4" stroke="2.4" /> Remove
+                    </button>
+                    <button type="button" role="tab" @click="adjustForm.direction = 'add'" :aria-selected="adjustForm.direction === 'add'"
+                        :class="adjustForm.direction === 'add' ? 'segmented-item-active !text-mint-600 dark:!text-mint-400' : ''" class="segmented-item">
+                        <x-icon name="plus" class="h-4 w-4" stroke="2.4" /> Add
+                    </button>
+                </div>
+                <p class="-mt-3 text-xs text-ink-500 dark:text-ink-400"
+                    x-text="adjustForm.direction === 'remove' ? 'For damage, loss or expiry.' : 'To correct a miscount.'"></p>
+
+                <div>
+                    <label for="ad-qty" class="label">Quantity</label>
+                    <input id="ad-qty" type="number" x-model="adjustForm.quantity" required min="1" step="1" inputmode="numeric" placeholder="0" class="input text-lg font-bold tabular-nums">
+                </div>
+                <div>
+                    <label for="ad-date" class="label">Date</label>
+                    <input id="ad-date" type="date" name="date" x-model="adjustForm.date" required class="input">
+                </div>
+                <div>
+                    <label for="ad-note" class="label">Reason <span class="font-normal text-ink-400">(optional)</span></label>
+                    <input id="ad-note" type="text" name="note" x-model="adjustForm.note" placeholder="e.g. Damaged in transit" class="input">
+                </div>
+                <button type="submit" :disabled="submitting" class="btn btn-warning btn-lg btn-block">
+                    <span x-text="submitting ? 'Saving…' : 'Save adjustment'">Save adjustment</span>
+                </button>
+            </form>
+        </x-sheet>
+
+        {{-- Delete confirmation --}}
+        <x-sheet show="showDeleteConfirm" max-width="sm:max-w-sm">
+            <div class="pt-4 text-center sm:pt-6">
+                <span class="tile tile-danger mx-auto mb-4 h-12 w-12 rounded-2xl"><x-icon name="trash" class="h-5 w-5" /></span>
+                <h3 class="text-lg font-bold text-ink-900 dark:text-white">Delete product?</h3>
+                <p class="mt-1.5 text-sm text-ink-500 dark:text-ink-400">
+                    This permanently removes <span class="font-semibold text-ink-800 dark:text-ink-200" x-text="deleteTarget.name"></span>
+                    and its stock history. This can't be undone.
+                </p>
             </div>
-        </div>
+            <div class="mt-6 grid grid-cols-2 gap-3">
+                <button type="button" @click="closeAll()" class="btn btn-secondary">Cancel</button>
+                <form method="POST" x-bind:action="deleteFormAction()">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="btn btn-danger btn-block">Delete</button>
+                </form>
+            </div>
+        </x-sheet>
     </div>
 </x-app-layout>

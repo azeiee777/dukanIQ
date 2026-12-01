@@ -2,11 +2,15 @@
     @php
         $defaultDate = now()->format('Y-m-d');
         $typeMeta = [
-            'given' => ['label' => 'Credit Given', 'sign' => '+', 'color' => 'text-mint-500'],
-            'received' => ['label' => 'Payment Received', 'sign' => '-', 'color' => 'text-mint-500'],
-            'taken' => ['label' => 'Credit Taken', 'sign' => '-', 'color' => 'text-rose-500'],
-            'paid' => ['label' => 'Payment Made', 'sign' => '+', 'color' => 'text-rose-500'],
+            'given' => ['label' => 'Credit given', 'sign' => '+', 'tone' => 'success', 'icon' => 'arrow-out'],
+            'received' => ['label' => 'Payment received', 'sign' => '−', 'tone' => 'success', 'icon' => 'arrow-in'],
+            'taken' => ['label' => 'Credit taken', 'sign' => '−', 'tone' => 'danger', 'icon' => 'arrow-in'],
+            'paid' => ['label' => 'Payment made', 'sign' => '+', 'tone' => 'danger', 'icon' => 'arrow-out'],
         ];
+        $balance = (float) $balance;
+        $initials = collect(preg_split('/\s+/', trim($party->name)))->filter()->take(2)
+            ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
+        $heroTone = $balance > 0 ? 'hero-card-positive' : ($balance < 0 ? 'hero-card-negative' : '');
     @endphp
 
     <script>
@@ -14,7 +18,7 @@
             return {
                 showEntryModal: false,
                 showDeletePartyConfirm: false,
-                showEditPartyModal: false,
+                showEditPartyModal: config.openEditParty,
                 submitting: false,
                 entriesUrl: config.entriesUrl,
                 partyUrl: config.partyUrl,
@@ -22,10 +26,19 @@
                 entryForm: { type: 'given', amount: '', date: config.defaultDate, note: '' },
                 editPartyForm: { name: config.partyName, phone: config.partyPhone, notes: config.partyNotes },
                 typeLabels: {
-                    given: 'They Owe More',
-                    taken: 'You Owe More',
-                    received: 'They Paid You',
-                    paid: 'You Paid Them',
+                    given: 'You gave credit',
+                    taken: 'You took credit',
+                    received: 'They paid you',
+                    paid: 'You paid them',
+                },
+                typeHints: {
+                    given: 'Goods or money given on credit. They will owe you more.',
+                    taken: 'Goods or money taken on credit. You will owe them more.',
+                    received: 'Money received from them. Reduces what they owe.',
+                    paid: 'Money you paid them. Reduces what you owe.',
+                },
+                isPositive() {
+                    return ['given', 'received'].includes(this.entryForm.type);
                 },
                 openAddEntry(type) {
                     this.entryForm = { type, amount: '', date: this.defaultDate, note: '' };
@@ -49,238 +62,208 @@
         entriesUrl: {{ \Illuminate\Support\Js::from(route('udhari.entries.store', $party->id)) }},
         partyUrl: {{ \Illuminate\Support\Js::from(route('udhari.parties.update', $party->id)) }},
         defaultDate: {{ \Illuminate\Support\Js::from($defaultDate) }},
-        partyName: {{ \Illuminate\Support\Js::from($party->name) }},
-        partyPhone: {{ \Illuminate\Support\Js::from($party->phone) }},
-        partyNotes: {{ \Illuminate\Support\Js::from($party->notes) }}
-    })" x-on:keydown.escape.window="closeAll()" class="pb-4">
+        partyName: {{ \Illuminate\Support\Js::from(old('name', $party->name)) }},
+        partyPhone: {{ \Illuminate\Support\Js::from(old('phone', $party->phone)) }},
+        partyNotes: {{ \Illuminate\Support\Js::from(old('notes', $party->notes)) }},
+        openEditParty: {{ $errors->has('name') || $errors->has('phone') || $errors->has('notes') ? 'true' : 'false' }}
+    })" x-on:keydown.escape.window="closeAll()" class="animate-fade-up">
 
-        <a href="{{ route('udhari.index') }}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-500 dark:text-ink-400 hover:text-aurora-violet dark:hover:text-fuchsia-400 transition-colors mb-6">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-            </svg>
-            All Parties
+        <a href="{{ route('udhari.index') }}"
+            class="-ml-1 mb-4 inline-flex min-h-[36px] items-center gap-1 rounded-lg pr-2 text-sm font-semibold text-ink-500 transition hover:text-ink-900 dark:text-ink-400 dark:hover:text-white">
+            <x-icon name="chevron-left" class="h-4 w-4" /> All parties
         </a>
 
-        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-8">
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-bold text-ink-900 dark:text-white tracking-tight mb-1">{{ $party->name }}</h1>
-                @if ($party->phone)
-                    <p class="text-ink-500 dark:text-ink-400 font-medium">{{ $party->phone }}</p>
-                @endif
-                @if ($party->notes)
-                    <p class="text-sm text-ink-400 dark:text-ink-500 mt-1">{{ $party->notes }}</p>
-                @endif
+        @if ($errors->any())
+            <div class="alert alert-error mb-5" role="alert">
+                <x-icon name="alert-circle" class="mt-0.5 h-4 w-4" />
+                <ul class="space-y-0.5">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
             </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
-                <button @click="openEditParty()"
-                    class="p-2.5 rounded-xl text-ink-400 dark:text-ink-500 hover:text-aurora-violet hover:bg-aurora-gradient-soft transition-all"
-                    title="Edit Party" aria-label="Edit Party">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                    </svg>
-                </button>
-                <button @click="showDeletePartyConfirm = true"
-                    class="p-2.5 rounded-xl text-ink-400 dark:text-ink-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-all"
-                    title="Delete Party" aria-label="Delete Party">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                </button>
-            </div>
-        </div>
+        @endif
 
-        <div class="relative overflow-hidden {{ $balance >= 0 ? 'bg-mint-500' : 'bg-rose-500' }} p-6 sm:p-8 rounded-3xl shadow-glow-violet text-white mb-8">
-            <p class="text-white/80 text-xs font-semibold uppercase tracking-wider mb-1">{{ $balance == 0 ? 'Settled' : ($balance > 0 ? 'Owes You' : 'You Owe') }}</p>
-            <h3 class="text-3xl sm:text-4xl font-bold">₹{{ number_format(abs($balance), 2) }}</h3>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3 mb-8">
-            <button @click="openAddEntry('given')"
-                class="p-4 rounded-2xl border border-mint-500/30 bg-mint-50 dark:bg-mint-500/10 text-left hover:border-mint-500/60 transition-all">
-                <p class="text-sm font-bold text-mint-600 dark:text-mint-400">They Owe More</p>
-                <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">Gave credit / lent money</p>
-            </button>
-            <button @click="openAddEntry('taken')"
-                class="p-4 rounded-2xl border border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-left hover:border-rose-500/60 transition-all">
-                <p class="text-sm font-bold text-rose-600 dark:text-rose-400">You Owe More</p>
-                <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">Took credit / borrowed</p>
-            </button>
-            <button @click="openAddEntry('received')"
-                class="p-4 rounded-2xl border border-ink-200 dark:border-ink-700 bg-white/70 dark:bg-ink-900/50 glass-panel text-left hover:border-mint-500/40 transition-all">
-                <p class="text-sm font-bold text-ink-700 dark:text-ink-200">They Paid You</p>
-                <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">Reduces what they owe</p>
-            </button>
-            <button @click="openAddEntry('paid')"
-                class="p-4 rounded-2xl border border-ink-200 dark:border-ink-700 bg-white/70 dark:bg-ink-900/50 glass-panel text-left hover:border-rose-500/40 transition-all">
-                <p class="text-sm font-bold text-ink-700 dark:text-ink-200">You Paid Them</p>
-                <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">Reduces what you owe</p>
-            </button>
-        </div>
-
-        <div class="bg-white/70 dark:bg-ink-900/50 glass-panel rounded-3xl border border-ink-200/70 dark:border-ink-800/70 shadow-glass overflow-hidden">
-            <div class="px-6 py-5 border-b border-ink-200/70 dark:border-ink-800/70">
-                <h2 class="text-lg font-bold text-ink-900 dark:text-white">History</h2>
-            </div>
-
-            @forelse ($ledger as $row)
-                @php $meta = $typeMeta[$row['entry']->type]; @endphp
-                <div class="px-6 py-4 flex items-center justify-between gap-4 border-b border-ink-100 dark:border-ink-800/50 last:border-b-0 group">
-                    <div class="min-w-0">
-                        <p class="font-semibold text-ink-900 dark:text-white text-sm">{{ $meta['label'] }}</p>
-                        <p class="text-xs text-ink-500 dark:text-ink-400 mt-0.5">
-                            {{ $row['entry']->date->format('d M Y') }}
-                            @if ($row['entry']->note) &middot; {{ $row['entry']->note }} @endif
-                        </p>
+        <div class="grid gap-4 lg:grid-cols-5 lg:gap-6">
+            <div class="space-y-4 lg:col-span-2">
+                {{-- Party identity --}}
+                <div class="card card-pad">
+                    <div class="flex items-start gap-4">
+                        <span class="tile tile-brand h-14 w-14 rounded-full text-lg">{{ $initials }}</span>
+                        <div class="min-w-0 flex-1">
+                            <h1 class="truncate text-xl font-extrabold tracking-tight text-ink-900 dark:text-white">{{ $party->name }}</h1>
+                            @if ($party->phone)
+                                <p class="mt-0.5 text-sm text-ink-500 dark:text-ink-400 tabular-nums">{{ $party->phone }}</p>
+                            @endif
+                            @if ($party->notes)
+                                <p class="mt-1 text-sm text-ink-500 dark:text-ink-400">{{ $party->notes }}</p>
+                            @endif
+                        </div>
                     </div>
-                    <div class="text-right flex items-center gap-2 flex-shrink-0">
-                        <div>
-                            <p class="font-bold {{ $meta['color'] }}">{{ $meta['sign'] }}₹{{ number_format($row['entry']->amount, 2) }}</p>
-                            <p class="text-[11px] text-ink-400 dark:text-ink-500">Balance: ₹{{ number_format(abs($row['running_balance']), 2) }}</p>
-                        </div>
-                        <form action="{{ route('udhari.entries.destroy', $row['entry']->id) }}" method="POST"
-                            onsubmit="return confirm('Remove this entry?')" class="opacity-0 group-hover:opacity-100 transition-opacity">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="p-2 rounded-lg text-ink-400 dark:text-ink-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-all" title="Remove entry" aria-label="Remove entry">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            @empty
-                <div class="text-center py-16 px-6">
-                    <p class="text-ink-500 dark:text-ink-400">No entries yet. Use the buttons above to record the first one.</p>
-                </div>
-            @endforelse
-        </div>
-
-        {{-- Add Entry modal --}}
-        <div x-show="showEntryModal" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showEntryModal" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-end sm:items-center justify-center">
-                <div class="w-full sm:p-4">
-                    <div x-show="showEntryModal" x-transition:enter="transition ease-out duration-300"
-                        x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave="transition ease-in duration-200"
-                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        class="w-full sm:max-w-md sm:mx-auto bg-white/90 dark:bg-ink-850/90 glass-panel rounded-t-3xl sm:rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden max-h-[92vh] overflow-y-auto">
-                        <div class="sm:hidden flex justify-center pt-3 pb-1">
-                            <div class="w-10 h-1.5 rounded-full bg-ink-300 dark:bg-ink-700"></div>
-                        </div>
-                        <div class="px-6 sm:px-8 py-5 sm:py-6 border-b border-ink-100 dark:border-ink-800">
-                            <h3 class="text-lg sm:text-xl font-bold text-ink-900 dark:text-white" x-text="typeLabels[entryForm.type]"></h3>
-                        </div>
-
-                        <form method="POST" x-bind:action="entriesUrl" class="p-6 sm:p-8 space-y-5" @submit="submitting = true">
-                            @csrf
-                            <input type="hidden" name="type" x-model="entryForm.type">
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Amount</label>
-                                <div class="relative group">
-                                    <span class="absolute left-4 top-1/2 -translate-y-1/2 text-ink-400 font-bold text-lg group-focus-within:text-aurora-violet transition-colors">₹</span>
-                                    <input type="number" name="amount" x-model="entryForm.amount" required step="0.01" min="0.01" placeholder="0.00"
-                                        class="w-full pl-10 pr-4 py-4 text-2xl font-bold rounded-2xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                                </div>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Date</label>
-                                <input type="date" name="date" x-model="entryForm.date" required
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Note (optional)</label>
-                                <input type="text" name="note" x-model="entryForm.note" placeholder="e.g. For groceries"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div class="pt-2 safe-bottom">
-                                <button type="submit" :disabled="submitting"
-                                    :class="submitting ? 'opacity-70 cursor-not-allowed' : 'hover:brightness-110 active:scale-[0.98]'"
-                                    class="w-full py-4 rounded-xl font-semibold text-white bg-aurora-gradient shadow-glow-violet transition-all transform">
-                                    Save Entry
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- Edit Party modal --}}
-        <div x-show="showEditPartyModal" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showEditPartyModal" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-end sm:items-center justify-center">
-                <div class="w-full sm:p-4">
-                    <div x-show="showEditPartyModal" x-transition:enter="transition ease-out duration-300"
-                        x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave="transition ease-in duration-200"
-                        x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-                        x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-                        class="w-full sm:max-w-md sm:mx-auto bg-white/90 dark:bg-ink-850/90 glass-panel rounded-t-3xl sm:rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden max-h-[92vh] overflow-y-auto">
-                        <div class="sm:hidden flex justify-center pt-3 pb-1">
-                            <div class="w-10 h-1.5 rounded-full bg-ink-300 dark:bg-ink-700"></div>
-                        </div>
-                        <div class="px-6 sm:px-8 py-5 sm:py-6 border-b border-ink-100 dark:border-ink-800">
-                            <h3 class="text-lg sm:text-xl font-bold text-ink-900 dark:text-white">Edit Party</h3>
-                        </div>
-                        <form method="POST" x-bind:action="partyUrl" class="p-6 sm:p-8 space-y-5" @submit="submitting = true">
-                            @csrf
-                            @method('PUT')
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Name</label>
-                                <input type="text" name="name" x-model="editPartyForm.name" required
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Phone (optional)</label>
-                                <input type="text" name="phone" x-model="editPartyForm.phone"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-ink-500 dark:text-ink-400 uppercase tracking-wider mb-2">Notes (optional)</label>
-                                <input type="text" name="notes" x-model="editPartyForm.notes"
-                                    class="w-full px-4 py-3 font-medium rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200 dark:border-ink-700 text-ink-900 dark:text-white focus:border-aurora-violet focus:ring-0 transition-all">
-                            </div>
-                            <div class="pt-2 safe-bottom">
-                                <button type="submit" :disabled="submitting"
-                                    :class="submitting ? 'opacity-70 cursor-not-allowed' : 'hover:brightness-110 active:scale-[0.98]'"
-                                    class="w-full py-4 rounded-xl font-semibold text-white bg-aurora-gradient shadow-glow-violet transition-all transform">
-                                    Update Party
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- Delete party confirmation --}}
-        <div x-show="showDeletePartyConfirm" style="display: none;" class="fixed inset-0 z-[60]">
-            <div x-show="showDeletePartyConfirm" x-transition.opacity @click="closeAll()" class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"></div>
-            <div class="fixed inset-0 z-[60] overflow-y-auto flex items-center justify-center p-4">
-                <div x-show="showDeletePartyConfirm" x-transition
-                    class="w-full max-w-sm bg-white/90 dark:bg-ink-850/90 glass-panel rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden p-6 sm:p-8">
-                    <h3 class="text-lg font-bold text-ink-900 dark:text-white mb-2">Delete {{ $party->name }}?</h3>
-                    <p class="text-sm text-ink-500 dark:text-ink-400 mb-6">This will permanently remove this party and their entire ledger history. This can't be undone.</p>
-                    <div class="flex gap-3">
-                        <button type="button" @click="closeAll()"
-                            class="flex-1 py-3 rounded-xl font-semibold text-sm text-ink-700 dark:text-ink-200 bg-ink-100 dark:bg-ink-800 hover:bg-ink-200 dark:hover:bg-ink-700 transition-all">
-                            Cancel
+                    <div class="mt-4 grid {{ $party->phone ? 'grid-cols-3' : 'grid-cols-2' }} gap-2">
+                        @if ($party->phone)
+                            <a href="tel:{{ preg_replace('/[^0-9+]/', '', $party->phone) }}" class="btn btn-secondary btn-sm min-h-[40px]">
+                                <x-icon name="phone" class="h-4 w-4" /> Call
+                            </a>
+                        @endif
+                        <button type="button" @click="openEditParty()" class="btn btn-secondary btn-sm min-h-[40px]">
+                            <x-icon name="pencil" class="h-4 w-4" /> Edit
                         </button>
-                        <form method="POST" action="{{ route('udhari.parties.destroy', $party->id) }}" class="flex-1">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="w-full py-3 rounded-xl font-semibold text-sm text-white bg-rose-500 hover:bg-rose-600 shadow-lg shadow-rose-500/25 transition-all">
-                                Delete
-                            </button>
-                        </form>
+                        <button type="button" @click="showDeletePartyConfirm = true" class="btn btn-secondary btn-sm min-h-[40px] !text-rose-600 dark:!text-rose-400">
+                            <x-icon name="trash" class="h-4 w-4" /> Delete
+                        </button>
                     </div>
                 </div>
+
+                {{-- Balance --}}
+                <section class="hero-card {{ $heroTone }}" aria-label="Balance">
+                    <p class="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
+                        {{ $balance == 0 ? 'All settled' : ($balance > 0 ? "You'll get" : "You'll give") }}
+                    </p>
+                    <p class="amount mt-3 text-4xl leading-none sm:text-[2.75rem]"><x-money :value="abs($balance)" :decimals="2" /></p>
+                    <p class="mt-4 text-xs text-white/60">
+                        {{ $balance == 0 ? 'No money is pending either way.' : ($balance > 0 ? $party->name . ' owes you this amount.' : 'You owe ' . $party->name . ' this amount.') }}
+                    </p>
+                </section>
+
+                {{-- Record an entry --}}
+                <div class="grid grid-cols-2 gap-3">
+                    @foreach ([
+                        ['given', 'You gave', 'On credit', 'success', 'arrow-out'],
+                        ['received', 'You got', 'They paid', 'success', 'arrow-in'],
+                        ['taken', 'You took', 'Borrowed', 'danger', 'arrow-in'],
+                        ['paid', 'You paid', 'Paid back', 'danger', 'arrow-out'],
+                    ] as [$type, $label, $hint, $tone, $icon])
+                        <button type="button" @click="openAddEntry('{{ $type }}')"
+                            class="card flex items-center gap-3 p-3.5 text-left transition hover:shadow-card-hover active:scale-[0.98]">
+                            <span class="tile tile-{{ $tone }} h-10 w-10 rounded-xl"><x-icon :name="$icon" class="h-4 w-4" stroke="2.2" /></span>
+                            <span class="min-w-0">
+                                <span class="block text-sm font-bold {{ $tone === 'success' ? 'text-mint-700 dark:text-mint-400' : 'text-rose-700 dark:text-rose-400' }}">{{ $label }}</span>
+                                <span class="block truncate text-2xs text-ink-500 dark:text-ink-400">{{ $hint }}</span>
+                            </span>
+                        </button>
+                    @endforeach
+                </div>
             </div>
+
+            {{-- History --}}
+            <section class="lg:col-span-3" aria-labelledby="history-heading">
+                <div class="mb-3 flex items-center justify-between">
+                    <h2 id="history-heading" class="flex items-center gap-2 text-lg font-bold tracking-tight text-ink-900 dark:text-white">
+                        History <span class="badge badge-neutral tabular-nums">{{ count($ledger) }}</span>
+                    </h2>
+                </div>
+
+                <div class="card list overflow-hidden">
+                    @forelse ($ledger as $row)
+                        @php
+                            $entry = $row['entry'];
+                            $meta = $typeMeta[$entry->type];
+                            $running = (float) $row['running_balance'];
+                        @endphp
+                        <div class="list-row group">
+                            <span class="tile tile-{{ $meta['tone'] }}"><x-icon :name="$meta['icon']" stroke="2.2" /></span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-semibold text-ink-900 dark:text-white">{{ $meta['label'] }}</p>
+                                <p class="mt-0.5 truncate text-xs text-ink-500 dark:text-ink-400">
+                                    {{ $entry->date->format('d M Y') }}@if ($entry->note) · {{ $entry->note }}@endif
+                                </p>
+                            </div>
+                            <div class="text-right">
+                                <p class="amount text-[0.95rem] {{ $meta['tone'] === 'success' ? 'text-mint-600 dark:text-mint-400' : 'text-rose-600 dark:text-rose-400' }}">
+                                    {{ $meta['sign'] }}<x-money :value="$entry->amount" :decimals="2" />
+                                </p>
+                                <p class="text-2xs font-medium text-ink-400 tabular-nums">Bal <x-money :value="abs($running)" :decimals="2" /></p>
+                            </div>
+                            <form action="{{ route('udhari.entries.destroy', $entry->id) }}" method="POST"
+                                onsubmit="return confirm('Remove this entry? This cannot be undone.')"
+                                class="transition lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="icon-btn -mr-2 text-ink-400 hover:!bg-rose-50 hover:!text-rose-600 dark:hover:!bg-rose-500/10 dark:hover:!text-rose-400"
+                                    title="Remove entry" aria-label="Remove {{ strtolower($meta['label']) }} of {{ $entry->amount }} on {{ $entry->date->format('d M Y') }}">
+                                    <x-icon name="trash" class="h-4 w-4" />
+                                </button>
+                            </form>
+                        </div>
+                    @empty
+                        <div class="flex flex-col items-center px-6 py-14 text-center">
+                            <span class="tile tile-neutral mb-4 h-14 w-14 rounded-2xl"><x-icon name="clock" class="h-6 w-6" /></span>
+                            <h3 class="text-base font-bold text-ink-900 dark:text-white">No entries yet</h3>
+                            <p class="mt-1 max-w-xs text-sm text-ink-500 dark:text-ink-400">Use the buttons to record the first credit or payment.</p>
+                        </div>
+                    @endforelse
+                </div>
+            </section>
         </div>
+
+        {{-- Add entry --}}
+        <x-sheet show="showEntryModal" title-text="typeLabels[entryForm.type]" title="New entry" subtitle-text="typeHints[entryForm.type]">
+            <form method="POST" x-bind:action="entriesUrl" class="space-y-5" @submit="submitting = true">
+                @csrf
+                <input type="hidden" name="type" x-model="entryForm.type">
+                <div>
+                    <label for="e-amount" class="label">Amount</label>
+                    <div class="relative">
+                        <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-ink-400">₹</span>
+                        <input id="e-amount" type="number" name="amount" x-model="entryForm.amount" required step="0.01" min="0.01" inputmode="decimal" placeholder="0" class="input input-amount">
+                    </div>
+                </div>
+                <div>
+                    <label for="e-date" class="label">Date</label>
+                    <input id="e-date" type="date" name="date" x-model="entryForm.date" required class="input">
+                </div>
+                <div>
+                    <label for="e-note" class="label">Note <span class="font-normal text-ink-400">(optional)</span></label>
+                    <input id="e-note" type="text" name="note" x-model="entryForm.note" placeholder="e.g. For groceries" class="input">
+                </div>
+                <button type="submit" :disabled="submitting" class="btn btn-lg btn-block" :class="isPositive() ? 'btn-success' : 'btn-danger'">
+                    <span x-text="submitting ? 'Saving…' : 'Save entry'">Save entry</span>
+                </button>
+            </form>
+        </x-sheet>
+
+        {{-- Edit party --}}
+        <x-sheet show="showEditPartyModal" title="Edit party">
+            <form method="POST" x-bind:action="partyUrl" class="space-y-5" @submit="submitting = true">
+                @csrf
+                @method('PUT')
+                <div>
+                    <label for="ep-name" class="label">Name</label>
+                    <input id="ep-name" type="text" name="name" x-model="editPartyForm.name" required class="input">
+                </div>
+                <div>
+                    <label for="ep-phone" class="label">Phone <span class="font-normal text-ink-400">(optional)</span></label>
+                    <div class="relative">
+                        <x-icon name="phone" class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                        <input id="ep-phone" type="tel" name="phone" x-model="editPartyForm.phone" inputmode="tel" class="input input-icon">
+                    </div>
+                </div>
+                <div>
+                    <label for="ep-notes" class="label">Notes <span class="font-normal text-ink-400">(optional)</span></label>
+                    <input id="ep-notes" type="text" name="notes" x-model="editPartyForm.notes" class="input">
+                </div>
+                <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg btn-block">
+                    <span x-text="submitting ? 'Saving…' : 'Update party'">Update party</span>
+                </button>
+            </form>
+        </x-sheet>
+
+        {{-- Delete party --}}
+        <x-sheet show="showDeletePartyConfirm" max-width="sm:max-w-sm">
+            <div class="pt-4 text-center sm:pt-6">
+                <span class="tile tile-danger mx-auto mb-4 h-12 w-12 rounded-2xl"><x-icon name="trash" class="h-5 w-5" /></span>
+                <h3 class="text-lg font-bold text-ink-900 dark:text-white">Delete {{ $party->name }}?</h3>
+                <p class="mt-1.5 text-sm text-ink-500 dark:text-ink-400">This permanently removes this party and their entire ledger history. This can't be undone.</p>
+            </div>
+            <div class="mt-6 grid grid-cols-2 gap-3">
+                <button type="button" @click="closeAll()" class="btn btn-secondary">Cancel</button>
+                <form method="POST" action="{{ route('udhari.parties.destroy', $party->id) }}">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="btn btn-danger btn-block">Delete</button>
+                </form>
+            </div>
+        </x-sheet>
     </div>
 </x-app-layout>

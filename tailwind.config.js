@@ -1,4 +1,3 @@
-// tailwind.config.js
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
 
@@ -9,59 +8,90 @@ export default {
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
+        './resources/js/**/*.js',
     ],
 
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Inter', ...defaultTheme.fontFamily.sans],
+                sans: ['"Plus Jakarta Sans"', 'Inter', ...defaultTheme.fontFamily.sans],
             },
             colors: {
-                // "Aurora" design system — dark-first, gradient-forward.
-                // Neutral scale (cool violet-black undertone). 50 = lightest (light-mode
-                // surfaces), 950 = near-black page background in dark mode.
+                // "Ledger" design system — calm neutrals, one confident brand
+                // colour, and semantic colours that only ever mean money.
+                //
+                // Neutral scale with a faint cool undertone. 50 = light-mode page,
+                // 950 = dark-mode page.
                 ink: {
-                    50: '#F7F7FB',
-                    100: '#EFEFF7',
-                    200: '#E3E3EF',
-                    300: '#C9C9DC',
-                    400: '#9494A6',
-                    500: '#6B6B80',
-                    600: '#4A4A5E',
-                    700: '#2E2E3E',
-                    750: '#242432',
-                    800: '#1E1E2A',
-                    850: '#171720',
-                    900: '#12121C',
-                    950: '#0B0B14',
+                    50: '#F6F7F9',
+                    100: '#EEF0F4',
+                    200: '#E2E5EC',
+                    300: '#C8CDD8',
+                    400: '#959BAA',
+                    500: '#6B7182',
+                    600: '#4B5163',
+                    700: '#323748',
+                    750: '#272B3A',
+                    800: '#1D2030',
+                    850: '#171A27',
+                    900: '#11131E',
+                    950: '#0A0B12',
                 },
-                // Income / positive. A brighter, more saturated green than the old
-                // "primary" emerald — reads as data, not just brand color.
+                // Brand: a deep indigo-violet. Interactive colour, focus rings,
+                // active navigation. Never used to mean "positive" or "negative".
+                brand: {
+                    50: '#F2F1FF',
+                    100: '#E7E4FF',
+                    200: '#D2CCFF',
+                    300: '#B2A6FF',
+                    400: '#8F7CFF',
+                    500: '#7258FA',
+                    600: '#6140EE',
+                    700: '#5230D3',
+                    800: '#4429AB',
+                    900: '#3A2787',
+                    950: '#22165A',
+                },
+                // Money in / receivable.
                 mint: {
-                    50: '#EFFDF8',
-                    100: '#D6FAEE',
-                    300: '#6EE7C8',
-                    400: '#22D3AA',
-                    500: '#0FB894',
-                    600: '#0B9578',
-                },
-                // Named aliases for the signature 3-stop gradient, used sparingly for
-                // hero moments (primary CTAs, active nav state, key data viz) — not
-                // every interactive element. Everyday interactive color is violet.
-                aurora: {
-                    violet: '#7C3AED',
-                    fuchsia: '#D946EF',
-                    amber: '#F59E0B',
+                    50: '#ECFDF6',
+                    100: '#D1FAE9',
+                    200: '#A7F3D4',
+                    300: '#6EE7BA',
+                    400: '#34D39C',
+                    500: '#10B981',
+                    600: '#059669',
+                    700: '#047857',
                 },
             },
-            backgroundImage: {
-                'aurora-gradient': 'linear-gradient(135deg, #7C3AED 0%, #D946EF 55%, #F59E0B 100%)',
-                'aurora-gradient-soft': 'linear-gradient(135deg, rgba(124,58,237,0.15) 0%, rgba(217,70,239,0.15) 55%, rgba(245,158,11,0.15) 100%)',
+            fontSize: {
+                '2xs': ['0.6875rem', { lineHeight: '1rem' }],
+            },
+            borderRadius: {
+                '4xl': '2rem',
             },
             boxShadow: {
-                'glow-violet': '0 8px 30px -8px rgba(124, 58, 237, 0.45)',
-                'glow-violet-lg': '0 20px 50px -12px rgba(124, 58, 237, 0.5)',
-                'glass': '0 8px 32px -8px rgba(11, 11, 20, 0.35)',
+                // Layered, low-contrast elevation — reads as "premium paper", not glow.
+                'card': '0 1px 2px rgba(16, 19, 30, 0.04), 0 1px 1px rgba(16, 19, 30, 0.02)',
+                'card-hover': '0 1px 2px rgba(16, 19, 30, 0.04), 0 8px 24px -12px rgba(16, 19, 30, 0.18)',
+                'pop': '0 24px 48px -16px rgba(16, 19, 30, 0.28), 0 2px 6px rgba(16, 19, 30, 0.06)',
+                'brand': '0 10px 30px -10px rgba(97, 64, 238, 0.55)',
+                'fab': '0 14px 32px -10px rgba(97, 64, 238, 0.65), 0 4px 10px -4px rgba(16, 19, 30, 0.25)',
+            },
+            keyframes: {
+                'fade-up': {
+                    '0%': { opacity: '0', transform: 'translateY(6px)' },
+                    // End on `none` and fill only backwards: a retained transform would
+                    // make the animated wrapper the containing block for position:fixed
+                    // children (FABs, bottom sheets) and pin them to the page, not the screen.
+                    '100%': { opacity: '1', transform: 'none' },
+                },
+            },
+            animation: {
+                'fade-up': 'fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards',
+            },
+            transitionTimingFunction: {
+                'out-expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
             },
         },
     },

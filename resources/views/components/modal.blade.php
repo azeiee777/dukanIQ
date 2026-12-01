@@ -20,36 +20,29 @@ $maxWidth = [
     x-on:close-modal.window="$event.detail == '{{ $id }}' ? show = false : null"
     x-show="show"
     x-cloak
+    x-transition:leave="transition duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-100"
     class="fixed inset-0 z-[70]"
-    style="display: none;"
+    role="dialog" aria-modal="true"
 >
-    <div
-        x-show="show"
-        x-transition:enter="ease-out duration-300"
-        x-transition:enter-start="opacity-0"
-        x-transition:enter-end="opacity-100"
-        x-transition:leave="ease-in duration-200"
-        x-transition:leave-start="opacity-100"
-        x-transition:leave-end="opacity-0"
-        class="fixed inset-0 bg-ink-950/70 backdrop-blur-sm"
-        x-on:click="show = false"
-    ></div>
+    <div x-show="show" x-transition.opacity.duration.200ms class="sheet-backdrop" x-on:click="show = false"></div>
 
-    <div class="fixed inset-0 overflow-y-auto flex items-end sm:items-center justify-center">
+    <div class="pointer-events-none fixed inset-0 flex items-end justify-center sm:items-center sm:p-6">
         <div
             x-show="show"
-            x-transition:enter="ease-out duration-300"
-            x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-            x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-            x-transition:leave="ease-in duration-200"
-            x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
-            x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-4 sm:scale-95"
-            class="relative w-full {{ $maxWidth }} sm:mb-6 mx-auto bg-white/90 dark:bg-ink-850/90 glass-panel rounded-t-3xl sm:rounded-3xl shadow-glass border border-ink-200/70 dark:border-ink-700/70 overflow-hidden max-h-[92vh] overflow-y-auto"
+            x-transition:enter="transition duration-300 ease-out-expo"
+            x-transition:enter-start="translate-y-full opacity-0 sm:translate-y-3 sm:scale-[0.97]"
+            x-transition:enter-end="translate-y-0 opacity-100 sm:scale-100"
+            x-transition:leave="transition duration-200 ease-in"
+            x-transition:leave-start="translate-y-0 opacity-100 sm:scale-100"
+            x-transition:leave-end="translate-y-full opacity-0 sm:translate-y-3 sm:scale-[0.97]"
+            class="sheet-panel pointer-events-auto {{ $maxWidth }}"
         >
-            <div class="sm:hidden flex justify-center pt-3 pb-1">
-                <div class="w-10 h-1.5 rounded-full bg-ink-300 dark:bg-ink-700"></div>
+            <div class="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+                <span class="h-1.5 w-10 rounded-full bg-ink-200 dark:bg-white/15"></span>
             </div>
-            {{ $slot }}
+            <div class="sheet-body pt-4 sm:pt-7">
+                {{ $slot }}
+            </div>
         </div>
     </div>
 </div>
