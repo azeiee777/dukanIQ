@@ -98,4 +98,29 @@ class TransactionTest extends TestCase
         $response->assertOk();
         $response->assertSee('Edit entry', false);
     }
+
+    public function test_dashboard_defaults_to_current_month(): void
+    {
+        $user = User::factory()->create();
+        foreach ([['This month sale', now()], ['Old sale', now()->subYear()]] as [$description, $date]) {
+            Transaction::create([
+                'user_id' => $user->id,
+                'type' => 'sale',
+                'amount' => 100,
+                'category' => 'Sales',
+                'description' => $description,
+                'date' => $date->toDateString(),
+            ]);
+        }
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('This month sale')
+            ->assertDontSee('Old sale');
+
+        $this->actingAs($user)->get(route('dashboard', ['date' => 'all']))
+            ->assertOk()
+            ->assertSee('This month sale')
+            ->assertSee('Old sale');
+    }
 }

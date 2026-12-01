@@ -25,8 +25,16 @@ class DashboardController extends Controller
     {
         $userId = Auth::id();
 
+        // Default to the current month when no period is chosen, so the numbers
+        // match the "This month" chip the UI highlights. A custom range wins.
+        $filters = $request->all();
+        $hasCustomRange = !empty($filters['start_date']) && !empty($filters['end_date']);
+        if (!$hasCustomRange && empty($filters['date'])) {
+            $filters['date'] = 'month';
+        }
+
         // Get transactions based on current filters (Date, Type, Category)
-        $transactions = $this->service->getFilteredTransactions($userId, $request->all());
+        $transactions = $this->service->getFilteredTransactions($userId, $filters);
 
         // Calculate stats based on the FILTERED view.
         // Example: If viewing "This Month", stats will show profit for this month only.
@@ -58,7 +66,7 @@ class DashboardController extends Controller
             ],
             // Pass filters back to view to keep UI state active
             'currentFilters' => [
-                'date' => $request->get('date', 'month'),
+                'date' => $filters['date'] ?? 'month',
                 'type' => $request->get('type', 'all'),
                 'category' => $request->get('category', 'all')
             ]
