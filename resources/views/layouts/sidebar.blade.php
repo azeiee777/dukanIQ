@@ -17,7 +17,7 @@
     <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-3 no-scrollbar" aria-label="Primary">
         @foreach ($navGroups as $group => $items)
             <div>
-                <p class="overline mb-1.5 px-2.5 collapsed:hidden">{{ $group }}</p>
+                <p class="kicker mb-1.5 px-2.5 collapsed:hidden">{{ $group }}</p>
                 <div class="mb-1.5 hidden border-t border-line collapsed:mx-2 collapsed:block {{ $loop->first ? '!hidden' : '' }}"></div>
                 <div class="space-y-0.5">
                     @foreach ($items as $item)

@@ -102,15 +102,31 @@
     .section-title { @apply text-section text-fg; }
     .card-title { @apply text-sm font-semibold tracking-[-0.01em] text-fg; }
     .caption { @apply text-xs text-fg-3; }
-    .overline { @apply text-2xs font-medium uppercase tracking-[0.08em] text-fg-3; }
+    .kicker { @apply text-2xs font-medium uppercase tracking-[0.08em] text-fg-3; }
     .num { @apply tabular-nums tracking-[-0.01em]; font-feature-settings: 'tnum', 'ss01'; }
     .metric { @apply text-metric num text-fg; }
 
     /* ---------- Surfaces ---------- */
-    .card { @apply rounded-xl border border-line bg-surface shadow-card; }
+    .card { @apply min-w-0 rounded-xl border border-line bg-surface shadow-card; }
     .card-body { @apply p-4 sm:p-5; }
     .card-head { @apply flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5; }
     .divider { @apply border-t border-line; }
+
+    /* "Dark island": a hero panel that re-scopes the dark token set (add class
+       `dark island`). Deep ink anchor in light mode; brand-lit in dark mode. */
+    .island {
+        @apply relative isolate overflow-hidden rounded-2xl border border-line text-fg;
+        background:
+            radial-gradient(90% 120% at 100% 0%, rgb(var(--brand) / 0.22), transparent 55%),
+            radial-gradient(60% 80% at 0% 100%, rgb(var(--chart-pos) / 0.08), transparent 60%),
+            rgb(16 16 24);
+        box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 20px 40px -24px rgb(16 16 40 / 0.55);
+    }
+    .island-divider { @apply border-white/[0.07]; }
+    .delta { @apply inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs font-semibold num; }
+    .delta-good { @apply bg-pos-soft text-pos; }
+    .delta-bad { @apply bg-neg-soft text-neg; }
+    .delta-flat { @apply bg-surface-2 text-fg-3; }
 
     /* ---------- Buttons: primary / secondary / tertiary / destructive ---------- */
     .btn {

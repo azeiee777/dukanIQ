@@ -94,7 +94,7 @@
     <section id="features" class="scroll-mt-16 py-20 sm:py-24">
         <div class="mx-auto max-w-6xl px-4 sm:px-6">
             <div class="mb-12 max-w-2xl">
-                <p class="overline mb-3 text-brand-fg">Everything in one place</p>
+                <p class="kicker mb-3 text-brand-fg">Everything in one place</p>
                 <h2 class="text-3xl font-semibold tracking-[-0.03em] text-fg sm:text-4xl">Clear numbers, without the accounting jargon.</h2>
             </div>
             <div class="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
@@ -118,7 +118,7 @@
     <section id="how" class="scroll-mt-16 border-t border-line bg-surface-2 py-20 sm:py-24">
         <div class="mx-auto max-w-6xl px-4 sm:px-6">
             <div class="mb-12 max-w-2xl">
-                <p class="overline mb-3 text-brand-fg">How it works</p>
+                <p class="kicker mb-3 text-brand-fg">How it works</p>
                 <h2 class="text-3xl font-semibold tracking-[-0.03em] text-fg sm:text-4xl">Up and running before your next customer.</h2>
             </div>
             <ol class="grid gap-4 md:grid-cols-3">
