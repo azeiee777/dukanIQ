@@ -10,16 +10,16 @@
     </div>
     <div class="relative">
         @if ($icon)
-            <x-icon :name="$icon" class="pointer-events-none absolute left-4 top-1/2 h-[1.1rem] w-[1.1rem] -translate-y-1/2 text-ink-400" />
+            <x-icon :name="$icon" class="field-icon" />
         @endif
         <input id="{{ $id }}" name="{{ $name }}"
             @if ($reveal) :type="show ? 'text' : 'password'" type="password" @else type="{{ $type }}" @endif
-            {{ $attributes->except('id')->merge(['class' => 'input' . ($icon ? ' input-icon' : '') . ($reveal ? ' pr-12' : '')]) }}>
+            {{ $attributes->except('id')->merge(['class' => 'input' . ($icon ? ' input-icon' : '') . ($reveal ? ' pr-11' : '')]) }}>
         @if ($reveal)
-            <button type="button" @click="show = !show" class="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-ink-400 transition hover:text-ink-700 dark:hover:text-ink-200"
+            <button type="button" @click="show = !show" class="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-fg-3 transition hover:text-fg"
                 :aria-label="show ? 'Hide password' : 'Show password'">
-                <x-icon name="eye" class="h-[1.1rem] w-[1.1rem]" x-show="!show" />
-                <x-icon name="eye-off" class="h-[1.1rem] w-[1.1rem]" x-show="show" x-cloak />
+                <x-icon name="eye" class="h-4 w-4" x-show="!show" />
+                <x-icon name="eye-off" class="h-4 w-4" x-show="show" x-cloak />
             </button>
         @endif
     </div>

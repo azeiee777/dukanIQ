@@ -19,8 +19,8 @@
         <button type="submit" class="btn btn-primary btn-lg btn-block !mt-6">Create account</button>
     </form>
 
-    <p class="mt-8 text-center text-sm text-ink-500 dark:text-ink-400">
+    <p class="mt-8 text-center text-sm text-fg-2">
         Already have an account?
-        <a href="{{ route('login') }}" class="font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">Log in</a>
+        <a href="{{ route('login') }}" class="font-semibold text-brand-fg hover:underline">Log in</a>
     </p>
 </x-guest-layout>

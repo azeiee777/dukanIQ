@@ -14,7 +14,7 @@
 
         <form method="POST" action="{{ route('logout') }}">
             @csrf
-            <button type="submit" class="btn btn-ghost btn-block">Log out</button>
+            <button type="submit" class="btn btn-tertiary btn-block">Log out</button>
         </form>
     </div>
 </x-guest-layout>

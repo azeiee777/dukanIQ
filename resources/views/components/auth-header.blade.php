@@ -1,11 +1,11 @@
 @props(['title', 'subtitle' => null, 'icon' => null])
 
-<div class="mb-8">
+<div class="mb-7">
     @if ($icon)
-        <span class="tile tile-brand mb-5 h-12 w-12 rounded-2xl"><x-icon :name="$icon" /></span>
+        <span class="icon-tile icon-tile-brand mb-5 h-10 w-10 rounded-xl"><x-icon :name="$icon" class="h-[1.1rem] w-[1.1rem]" /></span>
     @endif
-    <h1 class="text-[1.75rem] font-extrabold leading-tight tracking-tight text-ink-900 dark:text-white">{{ $title }}</h1>
+    <h1 class="text-2xl font-semibold tracking-[-0.025em] text-fg">{{ $title }}</h1>
     @if ($subtitle)
-        <p class="mt-2 text-[0.95rem] leading-relaxed text-ink-500 dark:text-ink-400">{{ $subtitle }}</p>
+        <p class="mt-1.5 text-sm leading-relaxed text-fg-2">{{ $subtitle }}</p>
     @endif
 </div>

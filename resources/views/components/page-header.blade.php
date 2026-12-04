@@ -1,29 +1,40 @@
-@props(['title', 'subtitle' => null, 'back' => null, 'backLabel' => 'Back'])
+{{--
+    Page header: optional breadcrumbs, title, description, and actions.
+    breadcrumbs: [['label' => 'Udhari', 'url' => '...'], ['label' => 'Ramesh']]   (last item is the current page)
+    Slots: actions (desktop + tablet), mobileActions (phones; defaults to nothing).
+--}}
+@props(['title', 'description' => null, 'breadcrumbs' => []])
 
 <header {{ $attributes->merge(['class' => 'mb-6 sm:mb-8']) }}>
-    @if ($back)
-        <a href="{{ $back }}"
-            class="-ml-1 mb-3 inline-flex min-h-[36px] items-center gap-1 rounded-lg pr-2 text-sm font-semibold text-ink-500 transition hover:text-ink-900 dark:text-ink-400 dark:hover:text-white">
-            <x-icon name="chevron-left" class="h-4 w-4" />
-            {{ $backLabel }}
-        </a>
+    @if (count($breadcrumbs))
+        <nav aria-label="Breadcrumb" class="mb-2">
+            <ol class="flex items-center gap-1.5 text-[0.8125rem] text-fg-3">
+                @foreach ($breadcrumbs as $crumb)
+                    <li class="flex min-w-0 items-center gap-1.5">
+                        @if (! $loop->first)
+                            <x-icon name="chevron-right" class="h-3.5 w-3.5 text-fg-3/70" />
+                        @endif
+                        @if (! empty($crumb['url']) && ! $loop->last)
+                            <a href="{{ $crumb['url'] }}" class="truncate transition-colors hover:text-fg">{{ $crumb['label'] }}</a>
+                        @else
+                            <span class="truncate text-fg-2" @if ($loop->last) aria-current="page" @endif>{{ $crumb['label'] }}</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ol>
+        </nav>
     @endif
 
-    <div class="flex items-end justify-between gap-4">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div class="min-w-0">
-            @isset($eyebrow)
-                <div class="mb-1.5 text-sm font-medium text-ink-500 dark:text-ink-400">{{ $eyebrow }}</div>
-            @endisset
-            <h1 class="truncate text-[1.75rem] font-extrabold leading-tight tracking-tight text-ink-900 dark:text-white sm:text-3xl">
-                {{ $title }}
-            </h1>
-            @if ($subtitle)
-                <p class="mt-1 text-sm text-ink-500 dark:text-ink-400 sm:text-[0.95rem]">{{ $subtitle }}</p>
+            <h1 class="page-title truncate">{{ $title }}</h1>
+            @if ($description)
+                <p class="mt-1 text-sm text-fg-2">{{ $description }}</p>
             @endif
         </div>
 
         @isset($actions)
-            <div class="hidden flex-shrink-0 items-center gap-2 sm:flex">
+            <div class="flex flex-shrink-0 flex-wrap items-center gap-2">
                 {{ $actions }}
             </div>
         @endisset

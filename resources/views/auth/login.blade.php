@@ -19,7 +19,7 @@
                 autocomplete="current-password" placeholder="Your password">
                 @if (Route::has('password.request'))
                     <x-slot:aside>
-                        <a href="{{ route('password.request') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">Forgot password?</a>
+                        <a href="{{ route('password.request') }}" class="text-xs font-semibold text-brand-fg hover:underline">Forgot password?</a>
                     </x-slot:aside>
                 @endif
             </x-auth-input>
@@ -28,9 +28,9 @@
         </form>
 
         <div class="my-6 flex items-center gap-3">
-            <span class="h-px flex-1 bg-ink-200 dark:bg-white/10"></span>
-            <span class="text-2xs font-semibold uppercase tracking-[0.16em] text-ink-400">or</span>
-            <span class="h-px flex-1 bg-ink-200 dark:bg-white/10"></span>
+            <span class="h-px flex-1 bg-line"></span>
+            <span class="text-2xs font-semibold uppercase tracking-[0.16em] text-fg-3">or</span>
+            <span class="h-px flex-1 bg-line"></span>
         </div>
 
         <form method="POST" action="{{ route('otp.send') }}">
@@ -41,12 +41,12 @@
             <button type="submit" :disabled="!email" class="btn btn-secondary btn-lg btn-block">
                 <x-icon name="mail" class="h-4 w-4" /> Email me a login code
             </button>
-            <p x-show="!email" class="mt-2 text-center text-xs text-ink-400">Enter your email above to use a code.</p>
+            <p x-show="!email" class="mt-2 text-center text-xs text-fg-3">Enter your email above to use a code.</p>
         </form>
 
-        <p class="mt-8 text-center text-sm text-ink-500 dark:text-ink-400">
+        <p class="mt-8 text-center text-sm text-fg-2">
             New to DukanIQ?
-            <a href="{{ route('register') }}" class="font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400">Create an account</a>
+            <a href="{{ route('register') }}" class="font-semibold text-brand-fg hover:underline">Create an account</a>
         </p>
     </div>
 </x-guest-layout>

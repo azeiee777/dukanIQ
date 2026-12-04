@@ -45,10 +45,28 @@
         $margin = $income > 0 ? round(($profit / $income) * 100) : null;
         $expenseShare = $income > 0 ? min(100, max(0, ($expense / $income) * 100)) : ($expense > 0 ? 100 : 0);
 
+        $sales = $transactions->where('type', 'sale');
+        $expenses = $transactions->where('type', 'expense');
+        $avgSale = $sales->count() ? $income / $sales->count() : 0;
+        $topCategory = $expenses->groupBy('category')->map->sum('amount')->sortDesc()->keys()->first();
+
         $udhariNet = (float) ($position['receivable'] - $position['payable']);
+        $lowStockItems = $products->filter(fn ($p) => $p->isLowStock())->sortBy('quantity')->take(5);
 
         $groups = $transactions->groupBy(fn ($t) => \Carbon\Carbon::parse($t->date)->format('Y-m-d'));
         $firstName = \Illuminate\Support\Str::of(Auth::user()->name)->trim()->explode(' ')->first();
+        $category = request('category', 'all');
+
+        $editPayload = fn ($t) => \Illuminate\Support\Js::from([
+            'id' => $t->id,
+            'type' => $t->type,
+            'amount' => (string) $t->amount,
+            'date' => \Carbon\Carbon::parse($t->date)->format('Y-m-d'),
+            'description' => $t->description,
+            'category' => $t->category,
+            'product_id' => $t->product_id,
+            'quantity' => $t->quantity,
+        ]);
     @endphp
 
     <script>
@@ -70,7 +88,7 @@
                     return total;
                 },
                 formatCurrency(value) {
-                    const sign = value > 0 ? '+' : (value < 0 ? '−' : '');
+                    const sign = value < 0 ? '−' : '';
                     const abs = Math.abs(value);
                     const decimals = Math.round(abs * 100) % 100 === 0 ? 0 : 2;
                     return sign + '₹' + abs.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -203,37 +221,42 @@
         products: {{ \Illuminate\Support\Js::from($products->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sell_price' => (string) $p->sell_price, 'quantity' => $p->quantity])) }},
         defaultDate: {{ \Illuminate\Support\Js::from($defaultFormDate) }},
         defaultForm: {{ \Illuminate\Support\Js::from($initialForm) }}
-    })" x-init="init()" x-on:keydown.escape.window="closeModal()" class="animate-fade-up">
+    })" x-init="init()" x-on:keydown.escape.window="closeModal()" class="animate-fade-in">
 
-        <x-page-header title="Overview">
-            <x-slot:eyebrow>Welcome back, {{ $firstName }}</x-slot:eyebrow>
+        <x-page-header title="Overview" :description="'Welcome back, ' . $firstName . '. Here\'s how the shop is doing — ' . strtolower($rangeLabel === 'All time' ? 'all time' : $rangeLabel) . '.'">
             <x-slot:actions>
                 <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-secondary">
                     <x-icon name="download" class="h-4 w-4" /> Export
                 </a>
-                <button type="button" @click="openCreateModal()" class="btn btn-primary">
-                    <x-icon name="plus" class="h-4 w-4" stroke="2.4" /> New entry
+                <button type="button" @click="openCreateModal()" class="btn btn-primary hidden sm:inline-flex">
+                    <x-icon name="plus" class="h-4 w-4" stroke="2" /> New entry
                 </button>
             </x-slot:actions>
         </x-page-header>
 
-        {{-- Period selector --}}
-        <div class="-mx-4 mb-5 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
-            <div class="flex items-center gap-2">
-                @foreach (['month' => 'This month', 'today' => 'Today', 'all' => 'All time'] as $key => $label)
-                    <a href="{{ route('dashboard', ['date' => $key, 'type' => request('type'), 'category' => request('category')]) }}"
-                        class="chip {{ $activeRange === $key ? 'chip-active' : '' }}">{{ $label }}</a>
-                @endforeach
-                <button type="button" @click="showDateFilters = !showDateFilters"
-                    class="chip {{ $activeRange === 'custom' ? 'chip-active' : '' }}" :aria-expanded="showDateFilters">
-                    <x-icon name="calendar" class="h-3.5 w-3.5" />
-                    {{ $activeRange === 'custom' ? $rangeLabel : 'Custom' }}
-                </button>
+        {{-- Period --}}
+        <div class="mb-5 flex flex-wrap items-center gap-3">
+            <div class="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
+                <div class="segmented" role="tablist" aria-label="Period">
+                    @foreach (['today' => 'Today', 'month' => 'This month', 'all' => 'All time'] as $key => $label)
+                        <a href="{{ route('dashboard', ['date' => $key, 'type' => request('type'), 'category' => request('category')]) }}" role="tab"
+                            aria-selected="{{ $activeRange === $key ? 'true' : 'false' }}"
+                            class="segment {{ $activeRange === $key ? 'segment-active' : '' }}">{{ $label }}</a>
+                    @endforeach
+                    <button type="button" role="tab" @click="showDateFilters = !showDateFilters" :aria-expanded="showDateFilters"
+                        class="segment {{ $activeRange === 'custom' ? 'segment-active' : '' }}">
+                        <x-icon name="calendar" class="h-3.5 w-3.5" />
+                        {{ $activeRange === 'custom' ? $rangeLabel : 'Custom' }}
+                    </button>
+                </div>
             </div>
+            <span class="caption hidden sm:inline">{{ count($transactions) }} {{ \Illuminate\Support\Str::plural('transaction', count($transactions)) }}</span>
         </div>
 
-        <div x-show="showDateFilters" x-cloak x-transition.opacity class="card card-pad mb-5">
-            <form method="GET" action="{{ route('dashboard') }}" class="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div x-show="showDateFilters" x-cloak
+            x-transition:enter="transition duration-200 ease-out-expo" x-transition:enter-start="-translate-y-1 opacity-0" x-transition:enter-end="translate-y-0 opacity-100"
+            class="card card-body mb-5">
+            <form method="GET" action="{{ route('dashboard') }}" class="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_auto] sm:items-end">
                 <input type="hidden" name="type" value="{{ request('type', 'all') }}">
                 <input type="hidden" name="category" value="{{ request('category', 'all') }}">
                 <div>
@@ -245,232 +268,253 @@
                     <input id="end_date" type="date" name="end_date" value="{{ request('end_date') }}" required class="input">
                 </div>
                 <div class="col-span-2 flex gap-2 sm:col-span-1">
-                    <button type="submit" class="btn btn-dark flex-1 sm:flex-none">Apply</button>
+                    <button type="submit" class="btn btn-primary flex-1 sm:flex-none">Apply range</button>
                     @if (request('start_date') || request('end_date'))
-                        <a href="{{ route('dashboard', ['type' => request('type'), 'category' => request('category')]) }}" class="btn btn-ghost">Clear</a>
+                        <a href="{{ route('dashboard', ['type' => request('type'), 'category' => request('category')]) }}" class="btn btn-tertiary">Clear</a>
                     @endif
                 </div>
             </form>
         </div>
 
-        <div class="grid gap-4 lg:grid-cols-5 lg:gap-6">
-            {{-- Net profit hero --}}
-            <section class="hero-card lg:col-span-3" aria-label="Profit summary">
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-xs font-semibold uppercase tracking-[0.14em] text-white/60">Net profit · {{ $rangeLabel }}</p>
-                    @if ($margin !== null)
-                        <span class="rounded-full bg-white/10 px-2.5 py-1 text-2xs font-bold text-white/90 ring-1 ring-inset ring-white/15">
-                            {{ $margin }}% margin
-                        </span>
-                    @endif
-                </div>
+        {{-- KPIs --}}
+        <section class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label="Key figures">
+            <x-stat :label="$profit < 0 ? 'Net loss' : 'Net profit'" icon="trending-up" :tone="$profit < 0 ? 'neg' : 'pos'" class="col-span-2 sm:col-span-1">
+                <span class="{{ $profit < 0 ? 'text-neg' : '' }}"><x-money :value="$profit" /></span>
+                <x-slot:footer>Sales minus expenses</x-slot:footer>
+            </x-stat>
+            <x-stat label="Sales" icon="arrow-in" tone="pos">
+                <x-money :value="$income" />
+                <x-slot:footer>{{ $sales->count() }} {{ \Illuminate\Support\Str::plural('sale', $sales->count()) }}@if ($sales->count()) · avg <x-money :value="$avgSale" />@endif</x-slot:footer>
+            </x-stat>
+            <x-stat label="Expenses" icon="arrow-out" tone="neg">
+                <x-money :value="$expense" />
+                <x-slot:footer>{{ $expenses->count() }} {{ \Illuminate\Support\Str::plural('entry', $expenses->count()) }}@if ($topCategory) · most on {{ $topCategory }}@endif</x-slot:footer>
+            </x-stat>
+            <x-stat label="Profit margin" icon="percent" tone="brand" class="col-span-2 sm:col-span-1">
+                {{ $margin !== null ? $margin . '%' : '—' }}
+                <x-slot:footer>
+                    <div class="mt-1 flex h-1.5 overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-line" title="Expenses as a share of sales">
+                        <div class="h-full rounded-full bg-chart-neg" style="width: {{ $expenseShare }}%"></div>
+                    </div>
+                    <p class="mt-1.5">{{ $income > 0 ? 'Expenses use ' . round($expenseShare) . '% of sales' : 'No sales in this period' }}</p>
+                </x-slot:footer>
+            </x-stat>
+        </section>
 
-                <p class="amount mt-3 text-[2.5rem] leading-none sm:text-5xl {{ $profit < 0 ? 'text-rose-300' : 'text-white' }}">
-                    <x-money :value="$profit" :sign="true" />
-                </p>
-
-                <div class="mt-6 grid grid-cols-2 gap-3">
-                    <div class="rounded-2xl bg-white/[0.06] p-3.5 ring-1 ring-inset ring-white/10">
-                        <div class="flex items-center gap-1.5 text-xs font-semibold text-white/60">
-                            <span class="flex h-5 w-5 items-center justify-center rounded-full bg-mint-400/20 text-mint-300">
-                                <x-icon name="arrow-in" class="h-3 w-3" stroke="2.6" />
-                            </span>
-                            Sales
+        <div class="mt-4 grid gap-4 lg:mt-6 lg:gap-6 xl:grid-cols-12">
+            {{-- Transactions --}}
+            <section class="card overflow-hidden md:overflow-visible xl:col-span-8" aria-labelledby="tx-heading">
+                <div class="card-head flex-wrap">
+                    <h2 id="tx-heading" class="card-title">Transactions</h2>
+                    <div class="flex items-center gap-2">
+                        <div class="segmented" role="tablist" aria-label="Transaction type">
+                            @foreach (['all' => 'All', 'sale' => 'Income', 'expense' => 'Expenses'] as $key => $label)
+                                <a href="{{ route('dashboard', array_merge(request()->except(['type', 'category']), ['type' => $key])) }}" role="tab"
+                                    aria-selected="{{ $currentFilters['type'] === $key ? 'true' : 'false' }}"
+                                    class="segment h-7 px-2.5 text-xs {{ $currentFilters['type'] === $key ? 'segment-active' : '' }}">
+                                    @if ($key === 'sale')<span class="dot bg-chart-pos"></span>@endif
+                                    @if ($key === 'expense')<span class="dot bg-chart-neg"></span>@endif
+                                    {{ $label }}
+                                </a>
+                            @endforeach
                         </div>
-                        <p class="amount mt-1.5 text-lg text-white sm:text-xl"><x-money :value="$income" /></p>
-                    </div>
-                    <div class="rounded-2xl bg-white/[0.06] p-3.5 ring-1 ring-inset ring-white/10">
-                        <div class="flex items-center gap-1.5 text-xs font-semibold text-white/60">
-                            <span class="flex h-5 w-5 items-center justify-center rounded-full bg-rose-400/20 text-rose-300">
-                                <x-icon name="arrow-out" class="h-3 w-3" stroke="2.6" />
-                            </span>
-                            Expenses
-                        </div>
-                        <p class="amount mt-1.5 text-lg text-white sm:text-xl"><x-money :value="$expense" /></p>
-                    </div>
-                </div>
-
-                <div class="mt-5">
-                    <div class="flex h-1.5 overflow-hidden rounded-full bg-mint-400/80">
-                        <div class="h-full rounded-full bg-rose-400" style="width: {{ $expenseShare }}%"></div>
-                    </div>
-                    <p class="mt-2 text-2xs font-medium text-white/50">
-                        @if ($income > 0)
-                            Expenses are {{ round($expenseShare) }}% of sales
-                        @elseif ($expense > 0)
-                            No sales recorded in this period yet
-                        @else
-                            Nothing recorded in this period yet
-                        @endif
-                    </p>
-                </div>
-            </section>
-
-            {{-- Business position --}}
-            <section x-data="businessPosition({
-                    cashProfit: {{ \Illuminate\Support\Js::from($profit) }},
-                    stockValue: {{ \Illuminate\Support\Js::from((float) $position['stockValue']) }},
-                    udhariNet: {{ \Illuminate\Support\Js::from($udhariNet) }}
-                })" class="card flex flex-col lg:col-span-2" aria-label="Business position">
-                <div class="card-header pb-1">
-                    <h2 class="card-title">Business worth</h2>
-                    <span class="badge badge-neutral">Live</span>
-                </div>
-                <div class="px-5 sm:px-6">
-                    <p class="amount text-3xl" :class="totalWorth() >= 0 ? 'text-ink-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'"
-                        x-text="formatCurrency(totalWorth())"><x-money :value="$profit" :sign="true" /></p>
-                    <p class="mt-1 text-xs text-ink-500 dark:text-ink-400">
-                        Cash profit<span x-show="includeStock"> + stock</span><span x-show="includeUdhari"> + net udhari</span>
-                    </p>
-                </div>
-
-                <div class="list mt-3 border-t border-ink-100 dark:border-white/[0.05]">
-                    <label class="list-row cursor-pointer">
-                        <span class="tile tile-brand h-9 w-9 rounded-xl"><x-icon name="box" class="h-4 w-4" /></span>
-                        <span class="min-w-0 flex-1">
-                            <a href="{{ route('stock.index') }}" class="block text-sm font-semibold text-ink-900 hover:text-brand-600 dark:text-white dark:hover:text-brand-300">Stock value</a>
-                            <span class="amount block text-xs font-semibold text-ink-500 dark:text-ink-400"><x-money :value="$position['stockValue']" /></span>
-                        </span>
-                        <input type="checkbox" x-model="includeStock" @change="persist()" class="peer sr-only" aria-label="Include stock value in business worth">
-                        <span class="switch"><span class="switch-thumb"></span></span>
-                    </label>
-                    <label class="list-row cursor-pointer">
-                        <span class="tile {{ $udhariNet >= 0 ? 'tile-success' : 'tile-danger' }} h-9 w-9 rounded-xl"><x-icon name="exchange" class="h-4 w-4" /></span>
-                        <span class="min-w-0 flex-1">
-                            <a href="{{ route('udhari.index') }}" class="block text-sm font-semibold text-ink-900 hover:text-brand-600 dark:text-white dark:hover:text-brand-300">Udhari net</a>
-                            <span class="block truncate text-xs text-ink-500 dark:text-ink-400">
-                                <span class="amount font-semibold {{ $udhariNet >= 0 ? 'text-mint-600 dark:text-mint-400' : 'text-rose-600 dark:text-rose-400' }}"><x-money :value="$udhariNet" :sign="true" /></span>
-                                · <x-money :value="$position['receivable']" /> in, <x-money :value="$position['payable']" /> out
-                            </span>
-                        </span>
-                        <input type="checkbox" x-model="includeUdhari" @change="persist()" class="peer sr-only" aria-label="Include net udhari in business worth">
-                        <span class="switch"><span class="switch-thumb"></span></span>
-                    </label>
-                </div>
-            </section>
-        </div>
-
-        {{-- Transactions --}}
-        <section class="mt-8" aria-labelledby="transactions-heading">
-            <div class="mb-3 flex items-center justify-between gap-3">
-                <h2 id="transactions-heading" class="flex items-center gap-2 text-lg font-bold tracking-tight text-ink-900 dark:text-white">
-                    Transactions
-                    <span class="badge badge-neutral tabular-nums">{{ count($transactions) }}</span>
-                </h2>
-                <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-ghost btn-sm sm:hidden" aria-label="Export transactions">
-                    <x-icon name="download" class="h-4 w-4" /> Export
-                </a>
-            </div>
-
-            <div class="-mx-4 mb-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
-                <div class="flex items-center gap-2">
-                    @foreach (['all' => 'All', 'sale' => 'Income', 'expense' => 'Expenses'] as $key => $label)
-                        <a href="{{ route('dashboard', array_merge(request()->except(['type', 'category']), ['type' => $key])) }}"
-                            class="chip {{ $currentFilters['type'] === $key ? 'chip-active' : '' }}">
-                            @if ($key === 'sale')<span class="h-1.5 w-1.5 rounded-full bg-mint-500"></span>@endif
-                            @if ($key === 'expense')<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>@endif
-                            {{ $label }}
-                        </a>
-                    @endforeach
-
-                    @if ($currentFilters['type'] === 'expense')
-                        <span class="mx-1 h-5 w-px flex-shrink-0 bg-ink-200 dark:bg-white/10" aria-hidden="true"></span>
-                        @foreach (array_merge(['all'], $expenseCategories) as $cat)
-                            <a href="{{ route('dashboard', array_merge(request()->except('category'), ['category' => $cat])) }}"
-                                class="chip {{ request('category', 'all') === $cat ? 'chip-active' : '' }}">
-                                {{ $cat === 'all' ? 'All categories' : $cat }}
-                            </a>
-                        @endforeach
-                    @endif
-                </div>
-            </div>
-
-            @forelse ($groups as $day => $items)
-                @php
-                    $dayDate = \Carbon\Carbon::parse($day);
-                    $dayNet = $items->where('type', 'sale')->sum('amount') - $items->where('type', 'expense')->sum('amount');
-                @endphp
-                <div class="mb-4">
-                    <div class="mb-2 flex items-baseline justify-between px-1">
-                        <h3 class="text-xs font-bold uppercase tracking-[0.1em] text-ink-500 dark:text-ink-400">
-                            {{ $dayDate->isToday() ? 'Today' : ($dayDate->isYesterday() ? 'Yesterday' : $dayDate->format('D, d M Y')) }}
-                        </h3>
-                        <span class="amount text-xs {{ $dayNet >= 0 ? 'text-mint-600 dark:text-mint-400' : 'text-rose-600 dark:text-rose-400' }}">
-                            <x-money :value="$dayNet" :sign="true" />
-                        </span>
-                    </div>
-
-                    <div class="card list overflow-hidden">
-                        @foreach ($items as $t)
-                            @php $isSale = $t->type == 'sale'; @endphp
-                            <div class="group flex items-center">
-                                <button type="button"
-                                    @click="openEditModal({{ \Illuminate\Support\Js::from([
-                                        'id' => $t->id,
-                                        'type' => $t->type,
-                                        'amount' => (string) $t->amount,
-                                        'date' => \Carbon\Carbon::parse($t->date)->format('Y-m-d'),
-                                        'description' => $t->description,
-                                        'category' => $t->category,
-                                        'product_id' => $t->product_id,
-                                        'quantity' => $t->quantity,
-                                    ]) }})"
-                                    class="list-row list-row-interactive min-w-0 flex-1 text-left" aria-label="Edit {{ $t->description }}">
-                                    <span class="tile {{ $isSale ? 'tile-success' : 'tile-danger' }}">
-                                        <x-icon :name="$isSale ? 'arrow-in' : 'arrow-out'" stroke="2.2" />
-                                    </span>
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block truncate text-sm font-semibold text-ink-900 dark:text-white">{{ $t->description }}</span>
-                                        <span class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-500 dark:text-ink-400">
-                                            <span class="truncate">{{ $t->category }}</span>
-                                            @if ($t->product_id && $t->quantity)
-                                                <span class="badge badge-brand"><x-icon name="box" class="h-3 w-3" /> {{ $t->quantity }}</span>
-                                            @endif
-                                        </span>
-                                    </span>
-                                    <span class="amount whitespace-nowrap text-[0.95rem] {{ $isSale ? 'text-mint-600 dark:text-mint-400' : 'text-ink-900 dark:text-white' }}">
-                                        {{ $isSale ? '+' : '−' }}<x-money :value="$t->amount" :decimals="fmod((float) $t->amount, 1) ? 2 : 0" />
-                                    </span>
-                                </button>
-
-                                <form action="{{ route('transactions.destroy', $t->id) }}" method="POST"
-                                    class="hidden pr-3 sm:block" onsubmit="return confirm('Delete this entry? This cannot be undone.')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="icon-btn opacity-60 transition group-hover:opacity-100 hover:!bg-rose-50 hover:!text-rose-600 dark:hover:!bg-rose-500/10 dark:hover:!text-rose-400"
-                                        title="Delete entry" aria-label="Delete {{ $t->description }}">
-                                        <x-icon name="trash" class="h-4 w-4" />
+                        @if ($currentFilters['type'] === 'expense')
+                            <x-dropdown width="w-44">
+                                <x-slot:trigger>
+                                    <button type="button" class="btn btn-secondary btn-sm">
+                                        {{ $category === 'all' ? 'All categories' : $category }}
+                                        <x-icon name="chevron-down" class="h-3.5 w-3.5 text-fg-3" />
                                     </button>
-                                </form>
+                                </x-slot:trigger>
+                                @foreach (array_merge(['all'], $expenseCategories) as $cat)
+                                    <a href="{{ route('dashboard', array_merge(request()->except('category'), ['category' => $cat])) }}" class="menu-item justify-between">
+                                        {{ $cat === 'all' ? 'All categories' : $cat }}
+                                        @if ($category === $cat)<x-icon name="check" class="h-4 w-4 text-brand-fg" />@endif
+                                    </a>
+                                @endforeach
+                            </x-dropdown>
+                        @endif
+                    </div>
+                </div>
+
+                @if ($transactions->count())
+                    {{-- Desktop / tablet: table --}}
+                    <div class="table-wrap hidden md:block">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="w-[7.5rem]">Date</th>
+                                    <th scope="col">Description</th>
+                                    <th scope="col" class="w-28">Category</th>
+                                    <th scope="col" class="w-32 text-right">Amount</th>
+                                    <th scope="col" class="w-12"><span class="sr-only">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($transactions as $t)
+                                    @php $isSale = $t->type == 'sale'; $d = \Carbon\Carbon::parse($t->date); @endphp
+                                    <tr class="cursor-pointer" @click="openEditModal({{ $editPayload($t) }})">
+                                        <td class="whitespace-nowrap text-fg-2">
+                                            <span class="num">{{ $d->isToday() ? 'Today' : ($d->isYesterday() ? 'Yesterday' : $d->format('d M Y')) }}</span>
+                                        </td>
+                                        <td class="max-w-0">
+                                            <div class="flex items-center gap-3">
+                                                <span class="icon-tile {{ $isSale ? 'icon-tile-pos' : 'icon-tile-neg' }} h-7 w-7 rounded-md" title="{{ $isSale ? 'Income' : 'Expense' }}">
+                                                    <x-icon :name="$isSale ? 'arrow-in' : 'arrow-out'" class="h-3.5 w-3.5" stroke="2" />
+                                                </span>
+                                                <span class="truncate font-medium text-fg">{{ $t->description }}</span>
+                                                @if ($t->product_id && $t->quantity)
+                                                    <span class="badge badge-brand flex-shrink-0"><x-icon name="box" class="h-3 w-3" />× {{ $t->quantity }}</span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td><span class="badge badge-neutral">{{ $t->category }}</span></td>
+                                        <td class="col-num whitespace-nowrap font-medium {{ $isSale ? 'text-pos' : 'text-fg' }}">
+                                            {{ $isSale ? '+' : '−' }}<x-money :value="$t->amount" :decimals="fmod((float) $t->amount, 1) ? 2 : 0" />
+                                        </td>
+                                        <td class="text-right" @click.stop>
+                                            <x-dropdown width="w-40">
+                                                <x-slot:trigger>
+                                                    <button type="button" class="btn btn-tertiary btn-sm btn-icon" aria-label="Actions for {{ $t->description }}">
+                                                        <x-icon name="dots" class="h-4 w-4" />
+                                                    </button>
+                                                </x-slot:trigger>
+                                                <button type="button" class="menu-item" @click="openEditModal({{ $editPayload($t) }})">
+                                                    <x-icon name="pencil" class="h-4 w-4" /> Edit
+                                                </button>
+                                                <form action="{{ route('transactions.destroy', $t->id) }}" method="POST"
+                                                    data-confirm="“{{ $t->description }}” will be permanently deleted." data-confirm-title="Delete this entry?">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="menu-item menu-item-danger"><x-icon name="trash" class="h-4 w-4" /> Delete</button>
+                                                </form>
+                                            </x-dropdown>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {{-- Phones: grouped list --}}
+                    <div class="md:hidden">
+                        @foreach ($groups as $day => $items)
+                            @php
+                                $dayDate = \Carbon\Carbon::parse($day);
+                                $dayNet = $items->where('type', 'sale')->sum('amount') - $items->where('type', 'expense')->sum('amount');
+                            @endphp
+                            <div class="flex items-center justify-between border-b border-line bg-surface-2 px-4 py-2">
+                                <span class="text-xs font-medium text-fg-2">{{ $dayDate->isToday() ? 'Today' : ($dayDate->isYesterday() ? 'Yesterday' : $dayDate->format('D, d M Y')) }}</span>
+                                <span class="num text-xs font-medium {{ $dayNet >= 0 ? 'text-pos' : 'text-neg' }}">{{ $dayNet > 0 ? '+' : '' }}<x-money :value="$dayNet" /></span>
+                            </div>
+                            <div class="list border-b border-line last:border-b-0">
+                                @foreach ($items as $t)
+                                    @php $isSale = $t->type == 'sale'; @endphp
+                                    <button type="button" @click="openEditModal({{ $editPayload($t) }})" class="list-row list-row-link w-full text-left">
+                                        <span class="icon-tile {{ $isSale ? 'icon-tile-pos' : 'icon-tile-neg' }} h-9 w-9">
+                                            <x-icon :name="$isSale ? 'arrow-in' : 'arrow-out'" class="h-4 w-4" stroke="2" />
+                                        </span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-sm font-medium text-fg">{{ $t->description }}</span>
+                                            <span class="mt-0.5 flex items-center gap-1.5 text-xs text-fg-3">
+                                                {{ $t->category }}
+                                                @if ($t->product_id && $t->quantity) · × {{ $t->quantity }} @endif
+                                            </span>
+                                        </span>
+                                        <span class="num whitespace-nowrap text-sm font-semibold {{ $isSale ? 'text-pos' : 'text-fg' }}">
+                                            {{ $isSale ? '+' : '−' }}<x-money :value="$t->amount" :decimals="fmod((float) $t->amount, 1) ? 2 : 0" />
+                                        </span>
+                                    </button>
+                                @endforeach
                             </div>
                         @endforeach
                     </div>
-                </div>
-            @empty
-                <div class="card flex flex-col items-center px-6 py-14 text-center">
-                    <span class="tile tile-brand mb-4 h-14 w-14 rounded-2xl"><x-icon name="document" class="h-6 w-6" /></span>
-                    <h3 class="text-base font-bold text-ink-900 dark:text-white">No transactions here yet</h3>
-                    <p class="mt-1 max-w-xs text-sm text-ink-500 dark:text-ink-400">Record a sale or expense, or try a different period or filter.</p>
-                    <button type="button" @click="openCreateModal()" class="btn btn-primary mt-5">
-                        <x-icon name="plus" class="h-4 w-4" stroke="2.4" /> Add first entry
-                    </button>
-                </div>
-            @endforelse
-        </section>
+                @else
+                    <x-empty icon="document" title="No transactions in this view" body="Record a sale or expense, or pick a different period or filter.">
+                        <button type="button" @click="openCreateModal()" class="btn btn-primary"><x-icon name="plus" class="h-4 w-4" stroke="2" /> New entry</button>
+                    </x-empty>
+                @endif
+            </section>
 
-        {{-- Floating action button (mobile / tablet) --}}
-        <button type="button" @click="openCreateModal()" x-show="!showModal" x-transition.opacity class="fab" aria-label="New entry">
-            <x-icon name="plus" class="h-5 w-5" stroke="2.6" /> New entry
+            {{-- Right rail --}}
+            <div class="grid content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
+                <section x-data="businessPosition({
+                        cashProfit: {{ \Illuminate\Support\Js::from($profit) }},
+                        stockValue: {{ \Illuminate\Support\Js::from((float) $position['stockValue']) }},
+                        udhariNet: {{ \Illuminate\Support\Js::from($udhariNet) }}
+                    })" class="card" aria-labelledby="worth-heading">
+                    <div class="card-head">
+                        <h2 id="worth-heading" class="card-title flex items-center gap-2"><x-icon name="scale" class="h-4 w-4 text-fg-3" /> Business worth</h2>
+                        <span class="caption">{{ $rangeLabel }}</span>
+                    </div>
+
+                    <div class="space-y-0.5 px-4 py-3 text-sm sm:px-5">
+                        <div class="flex h-9 items-center justify-between gap-3">
+                            <span class="text-fg-2">Cash profit</span>
+                            <span class="num font-medium {{ $profit < 0 ? 'text-neg' : 'text-fg' }}"><x-money :value="$profit" /></span>
+                        </div>
+                        <label class="flex h-9 cursor-pointer items-center justify-between gap-3 transition-opacity" :class="includeStock ? '' : 'opacity-45'">
+                            <span class="flex items-center gap-2.5 text-fg-2">
+                                <input type="checkbox" x-model="includeStock" @change="persist()" class="peer sr-only" aria-label="Include stock value">
+                                <span class="switch scale-90"><span class="switch-thumb"></span></span>
+                                <a href="{{ route('stock.index') }}" class="hover:text-fg" @click.stop>Stock value</a>
+                            </span>
+                            <span class="num font-medium text-fg">+<x-money :value="$position['stockValue']" /></span>
+                        </label>
+                        <label class="flex h-9 cursor-pointer items-center justify-between gap-3 transition-opacity" :class="includeUdhari ? '' : 'opacity-45'">
+                            <span class="flex items-center gap-2.5 text-fg-2">
+                                <input type="checkbox" x-model="includeUdhari" @change="persist()" class="peer sr-only" aria-label="Include udhari">
+                                <span class="switch scale-90"><span class="switch-thumb"></span></span>
+                                <a href="{{ route('udhari.index') }}" class="hover:text-fg" @click.stop>Udhari receivable</a>
+                            </span>
+                            <span class="num font-medium text-pos">+<x-money :value="$position['receivable']" /></span>
+                        </label>
+                        <div class="flex h-9 items-center justify-between gap-3 pl-[2.875rem] transition-opacity" :class="includeUdhari ? '' : 'opacity-45'">
+                            <span class="text-fg-2">Udhari payable</span>
+                            <span class="num font-medium text-neg">−<x-money :value="$position['payable']" /></span>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-4 py-3.5 sm:px-5 rounded-b-xl">
+                        <span class="text-sm font-medium text-fg">Net business worth</span>
+                        <span class="num text-lg font-semibold" :class="totalWorth() < 0 ? 'text-neg' : 'text-fg'" x-text="formatCurrency(totalWorth())"><x-money :value="$profit" /></span>
+                    </div>
+                </section>
+
+                <section class="card" aria-labelledby="low-heading">
+                    <div class="card-head">
+                        <h2 id="low-heading" class="card-title flex items-center gap-2"><x-icon name="warning" class="h-4 w-4 text-fg-3" /> Low stock</h2>
+                        <a href="{{ route('stock.index') }}" class="btn btn-tertiary btn-sm -mr-1.5">View all <x-icon name="chevron-right" class="h-3.5 w-3.5" /></a>
+                    </div>
+                    @if ($lowStockItems->count())
+                        <ul class="list">
+                            @foreach ($lowStockItems as $item)
+                                <li class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
+                                    <span class="truncate text-sm text-fg">{{ $item->name }}</span>
+                                    <span class="badge badge-warn num">{{ $item->quantity }} left</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="flex items-center gap-2 px-4 py-4 text-sm text-fg-2 sm:px-5">
+                            <x-icon name="check-circle" class="h-4 w-4 text-pos" /> Everything is well stocked.
+                        </p>
+                    @endif
+                </section>
+            </div>
+        </div>
+
+        <button type="button" @click="openCreateModal()" x-show="!showModal" x-transition.opacity class="fab sm:hidden" aria-label="New entry">
+            <x-icon name="plus" class="h-5 w-5" stroke="2.2" /> New entry
         </button>
 
-        {{-- Add / edit entry sheet --}}
+        {{-- Add / edit entry --}}
         <x-sheet show="showModal" close="closeModal()" title-text="modalTitle()" title="Entry">
             @if ($errors->any())
-                <div class="alert alert-error mb-5">
+                <div class="alert alert-neg mb-5">
                     <x-icon name="alert-circle" class="mt-0.5 h-4 w-4" />
                     <div>
-                        <p class="font-semibold">Please fix the details below and try again.</p>
-                        <ul class="mt-1 list-disc space-y-0.5 pl-4 font-normal">
+                        <p class="font-medium">Please fix the following and try again.</p>
+                        <ul class="mt-1 list-disc space-y-0.5 pl-4">
                             @foreach ($errors->all() as $error)
                                 <li>{{ $error }}</li>
                             @endforeach
@@ -479,7 +523,7 @@
                 </div>
             @endif
 
-            <form x-bind:action="formAction()" method="POST" class="space-y-5" @submit="submitting = true">
+            <form x-bind:action="formAction()" method="POST" class="space-y-4" @submit="submitting = true">
                 @csrf
                 <template x-if="form.mode === 'edit'">
                     <input type="hidden" name="_method" value="PUT">
@@ -491,31 +535,28 @@
                 <input type="hidden" name="product_id" :value="form.type === 'sale' ? form.product_id : ''">
                 <input type="hidden" name="quantity" :value="form.type === 'sale' && form.product_id ? form.quantity : ''">
 
-                <div class="segmented" role="tablist" aria-label="Entry type">
-                    <button type="button" role="tab" @click="setType('sale')" :aria-selected="form.type === 'sale'"
-                        :class="form.type === 'sale' ? 'segmented-item-active !text-mint-600 dark:!text-mint-400' : ''" class="segmented-item">
-                        <x-icon name="arrow-in" class="h-4 w-4" stroke="2.4" /> Income
+                <div class="segmented flex w-full" role="radiogroup" aria-label="Entry type">
+                    <button type="button" role="radio" @click="setType('sale')" :aria-checked="form.type === 'sale'"
+                        :class="form.type === 'sale' ? 'segment-active !text-pos' : ''" class="segment h-9 flex-1 sm:h-8">
+                        <x-icon name="arrow-in" class="h-4 w-4" stroke="2" /> Income
                     </button>
-                    <button type="button" role="tab" @click="setType('expense')" :aria-selected="form.type === 'expense'"
-                        :class="form.type === 'expense' ? 'segmented-item-active !text-rose-600 dark:!text-rose-400' : ''" class="segmented-item">
-                        <x-icon name="arrow-out" class="h-4 w-4" stroke="2.4" /> Expense
+                    <button type="button" role="radio" @click="setType('expense')" :aria-checked="form.type === 'expense'"
+                        :class="form.type === 'expense' ? 'segment-active !text-neg' : ''" class="segment h-9 flex-1 sm:h-8">
+                        <x-icon name="arrow-out" class="h-4 w-4" stroke="2" /> Expense
                     </button>
                 </div>
 
                 <div>
                     <label for="entry-amount" class="label">Amount</label>
                     <div class="relative">
-                        <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-ink-400">₹</span>
-                        <input id="entry-amount" type="number" name="amount" x-model="form.amount" required step="0.01"
-                            inputmode="decimal" placeholder="0" class="input input-amount">
+                        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xl font-medium text-fg-3">₹</span>
+                        <input id="entry-amount" type="number" name="amount" x-model="form.amount" required step="0.01" inputmode="decimal" placeholder="0" class="input input-amount">
                     </div>
                 </div>
 
-                <div x-show="form.type === 'sale' && products.length > 0" x-transition.opacity class="space-y-3 rounded-2xl bg-ink-50 p-3.5 dark:bg-white/[0.03]">
+                <div x-show="form.type === 'sale' && products.length > 0" x-transition.opacity class="space-y-3 rounded-lg border border-line bg-surface-2 p-3">
                     <div>
-                        <label for="entry-product" class="label flex items-center gap-1.5">
-                            <x-icon name="box" class="h-3.5 w-3.5" /> Sold from stock <span class="font-normal text-ink-400">(optional)</span>
-                        </label>
+                        <label for="entry-product" class="label">Sold from stock <span class="optional">(optional)</span></label>
                         <select id="entry-product" x-model="form.product_id" @change="onProductChange()" class="select">
                             <option value="">Not linked to a product</option>
                             <template x-for="product in products" :key="product.id">
@@ -523,36 +564,30 @@
                             </template>
                         </select>
                     </div>
-
                     <div x-show="form.product_id" x-transition.opacity>
                         <label for="entry-qty" class="label">Quantity sold</label>
                         <div class="flex items-center gap-2">
-                            <button type="button" @click="stepQuantity(-1)" class="btn btn-secondary h-12 w-12 !px-0" aria-label="Decrease quantity">
-                                <x-icon name="minus" class="h-4 w-4" stroke="2.4" />
-                            </button>
+                            <button type="button" @click="stepQuantity(-1)" class="btn btn-secondary btn-icon" aria-label="Decrease quantity"><x-icon name="minus" class="h-4 w-4" /></button>
                             <input id="entry-qty" type="number" x-model="form.quantity" @input="recalculateAmount()" min="1" step="1" inputmode="numeric"
-                                :max="selectedProduct() ? selectedProduct().quantity : null" class="input text-center text-lg font-bold tabular-nums">
-                            <button type="button" @click="stepQuantity(1)" class="btn btn-secondary h-12 w-12 !px-0" aria-label="Increase quantity">
-                                <x-icon name="plus" class="h-4 w-4" stroke="2.4" />
-                            </button>
+                                :max="selectedProduct() ? selectedProduct().quantity : null" class="input num text-center font-semibold">
+                            <button type="button" @click="stepQuantity(1)" class="btn btn-secondary btn-icon" aria-label="Increase quantity"><x-icon name="plus" class="h-4 w-4" /></button>
                         </div>
-                        <p class="mt-1.5 text-xs text-ink-500 dark:text-ink-400" x-show="selectedProduct()"
-                            x-text="selectedProduct() ? `₹${selectedProduct().sell_price} each · amount updates automatically` : ''"></p>
+                        <p class="hint" x-show="selectedProduct()" x-text="selectedProduct() ? `₹${selectedProduct().sell_price} each — amount updates automatically` : ''"></p>
                     </div>
                 </div>
 
                 <div>
                     <label for="entry-description" class="label">Description</label>
-                    <input id="entry-description" type="text" name="description" x-model="form.description" required
-                        :placeholder="form.type === 'sale' ? 'e.g. Counter sale' : 'e.g. Electricity bill'" class="input" autocomplete="off">
+                    <input id="entry-description" type="text" name="description" x-model="form.description" required autocomplete="off"
+                        :placeholder="form.type === 'sale' ? 'e.g. Counter sale' : 'e.g. Electricity bill'" class="input">
                 </div>
 
                 <div x-show="form.type === 'expense'" x-transition.opacity>
                     <span class="label">Category</span>
-                    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Expense category">
+                    <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Expense category">
                         <template x-for="cat in expenseCategories" :key="cat">
                             <button type="button" role="radio" @click="form.category = cat" :aria-checked="form.category === cat"
-                                :class="form.category === cat ? 'chip-active' : ''" class="chip min-h-[40px] px-4 text-sm" x-text="cat"></button>
+                                :class="form.category === cat ? '!border-brand !bg-brand-soft !text-brand-fg' : ''" class="btn btn-secondary btn-sm h-9 sm:h-8" x-text="cat"></button>
                         </template>
                     </div>
                 </div>
@@ -562,23 +597,26 @@
                     <input id="entry-date" type="date" name="date" x-model="form.date" required class="input">
                 </div>
 
-                <button type="submit" :disabled="submitting" class="btn btn-lg btn-block"
-                    :class="form.type === 'sale' ? 'btn-success' : 'btn-danger'">
-                    <svg x-show="submitting" class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                    </svg>
-                    <span x-text="submitting ? 'Saving…' : submitLabel()">Save entry</span>
-                </button>
+                <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center">
+                    <button type="button" x-show="form.mode === 'edit' && form.id" class="btn btn-destructive-ghost sm:mr-auto"
+                        @click="$refs.deleteEntry.requestSubmit()">
+                        <x-icon name="trash" class="h-4 w-4" /> Delete
+                    </button>
+                    <button type="button" class="btn btn-secondary hidden sm:inline-flex" @click="closeModal()">Cancel</button>
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                        <svg x-show="submitting" x-cloak class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                        <span x-text="submitting ? 'Saving…' : submitLabel()">Save entry</span>
+                    </button>
+                </div>
             </form>
 
-            <form x-show="form.mode === 'edit' && form.id" method="POST" x-bind:action="deleteAction()" class="mt-2"
-                onsubmit="return confirm('Delete this entry? This cannot be undone.')">
+            <form x-ref="deleteEntry" method="POST" x-bind:action="deleteAction()" class="hidden"
+                data-confirm="This entry will be permanently deleted." data-confirm-title="Delete this entry?">
                 @csrf
                 @method('DELETE')
-                <button type="submit" class="btn btn-ghost btn-block btn-danger-soft">
-                    <x-icon name="trash" class="h-4 w-4" /> Delete entry
-                </button>
             </form>
         </x-sheet>
     </div>
