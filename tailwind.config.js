@@ -1,5 +1,10 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
+import plugin from 'tailwindcss/plugin';
+
+// Every colour is a CSS variable (see resources/css/app.css), so light and dark
+// themes are two deliberately designed token sets rather than per-class overrides.
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -14,81 +19,72 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['"Plus Jakarta Sans"', 'Inter', ...defaultTheme.fontFamily.sans],
+                sans: ['Geist', 'Inter', ...defaultTheme.fontFamily.sans],
+                mono: ['"Geist Mono"', ...defaultTheme.fontFamily.mono],
             },
             colors: {
-                // "Ledger" design system — calm neutrals, one confident brand
-                // colour, and semantic colours that only ever mean money.
-                //
-                // Neutral scale with a faint cool undertone. 50 = light-mode page,
-                // 950 = dark-mode page.
-                ink: {
-                    50: '#F6F7F9',
-                    100: '#EEF0F4',
-                    200: '#E2E5EC',
-                    300: '#C8CDD8',
-                    400: '#959BAA',
-                    500: '#6B7182',
-                    600: '#4B5163',
-                    700: '#323748',
-                    750: '#272B3A',
-                    800: '#1D2030',
-                    850: '#171A27',
-                    900: '#11131E',
-                    950: '#0A0B12',
+                canvas: token('canvas'),
+                surface: {
+                    DEFAULT: token('surface'),
+                    2: token('surface-2'),
+                    3: token('surface-3'),
                 },
-                // Brand: a deep indigo-violet. Interactive colour, focus rings,
-                // active navigation. Never used to mean "positive" or "negative".
+                line: {
+                    DEFAULT: token('line'),
+                    strong: token('line-strong'),
+                },
+                fg: {
+                    DEFAULT: token('fg'),
+                    2: token('fg-2'),
+                    3: token('fg-3'),
+                },
                 brand: {
-                    50: '#F2F1FF',
-                    100: '#E7E4FF',
-                    200: '#D2CCFF',
-                    300: '#B2A6FF',
-                    400: '#8F7CFF',
-                    500: '#7258FA',
-                    600: '#6140EE',
-                    700: '#5230D3',
-                    800: '#4429AB',
-                    900: '#3A2787',
-                    950: '#22165A',
+                    DEFAULT: token('brand'),
+                    hover: token('brand-hover'),
+                    soft: token('brand-soft'),
+                    fg: token('brand-fg'),
                 },
-                // Money in / receivable.
-                mint: {
-                    50: '#ECFDF6',
-                    100: '#D1FAE9',
-                    200: '#A7F3D4',
-                    300: '#6EE7BA',
-                    400: '#34D39C',
-                    500: '#10B981',
-                    600: '#059669',
-                    700: '#047857',
+                pos: { DEFAULT: token('pos'), soft: token('pos-soft') },
+                neg: { DEFAULT: token('neg'), soft: token('neg-soft') },
+                warn: { DEFAULT: token('warn'), soft: token('warn-soft') },
+                chart: {
+                    pos: token('chart-pos'),
+                    neg: token('chart-neg'),
+                    grid: token('chart-grid'),
                 },
             },
             fontSize: {
                 '2xs': ['0.6875rem', { lineHeight: '1rem' }],
-            },
-            borderRadius: {
-                '4xl': '2rem',
+                // Page title / section / card title scale.
+                'title': ['1.375rem', { lineHeight: '1.75rem', letterSpacing: '-0.02em', fontWeight: '600' }],
+                'section': ['0.9375rem', { lineHeight: '1.375rem', letterSpacing: '-0.01em', fontWeight: '600' }],
+                'metric': ['1.625rem', { lineHeight: '2rem', letterSpacing: '-0.025em', fontWeight: '600' }],
             },
             boxShadow: {
-                // Layered, low-contrast elevation — reads as "premium paper", not glow.
-                'card': '0 1px 2px rgba(16, 19, 30, 0.04), 0 1px 1px rgba(16, 19, 30, 0.02)',
-                'card-hover': '0 1px 2px rgba(16, 19, 30, 0.04), 0 8px 24px -12px rgba(16, 19, 30, 0.18)',
-                'pop': '0 24px 48px -16px rgba(16, 19, 30, 0.28), 0 2px 6px rgba(16, 19, 30, 0.06)',
-                'brand': '0 10px 30px -10px rgba(97, 64, 238, 0.55)',
-                'fab': '0 14px 32px -10px rgba(97, 64, 238, 0.65), 0 4px 10px -4px rgba(16, 19, 30, 0.25)',
+                xs: '0 1px 2px 0 rgb(var(--shadow) / 0.05)',
+                card: '0 1px 2px 0 rgb(var(--shadow) / 0.04), 0 1px 3px 0 rgb(var(--shadow) / 0.03)',
+                pop: '0 12px 32px -8px rgb(var(--shadow) / 0.18), 0 2px 6px -1px rgb(var(--shadow) / 0.06)',
+                focus: '0 0 0 3px rgb(var(--brand) / 0.22)',
             },
             keyframes: {
-                'fade-up': {
-                    '0%': { opacity: '0', transform: 'translateY(6px)' },
-                    // End on `none` and fill only backwards: a retained transform would
-                    // make the animated wrapper the containing block for position:fixed
-                    // children (FABs, bottom sheets) and pin them to the page, not the screen.
+                'fade-in': {
+                    '0%': { opacity: '0', transform: 'translateY(4px)' },
                     '100%': { opacity: '1', transform: 'none' },
+                },
+                shimmer: {
+                    '100%': { transform: 'translateX(100%)' },
+                },
+                progress: {
+                    '0%': { transform: 'scaleX(0)' },
+                    '40%': { transform: 'scaleX(0.6)' },
+                    '100%': { transform: 'scaleX(0.92)' },
                 },
             },
             animation: {
-                'fade-up': 'fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards',
+                // `backwards` fill + ending on `none`: a retained transform would turn
+                // the wrapper into the containing block for position:fixed children.
+                'fade-in': 'fade-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) backwards',
+                progress: 'progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards',
             },
             transitionTimingFunction: {
                 'out-expo': 'cubic-bezier(0.16, 1, 0.3, 1)',
@@ -96,5 +92,11 @@ export default {
         },
     },
 
-    plugins: [forms],
+    plugins: [
+        forms,
+        plugin(({ addVariant }) => {
+            // Desktop sidebar collapsed state, set on <html> before first paint.
+            addVariant('collapsed', ':is(.sidebar-collapsed &)');
+        }),
+    ],
 };

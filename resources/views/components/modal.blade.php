@@ -24,7 +24,7 @@ $maxWidth = [
     class="fixed inset-0 z-[70]"
     role="dialog" aria-modal="true"
 >
-    <div x-show="show" x-transition.opacity.duration.200ms class="sheet-backdrop" x-on:click="show = false"></div>
+    <div x-show="show" x-transition.opacity.duration.200ms class="backdrop" x-on:click="show = false"></div>
 
     <div class="pointer-events-none fixed inset-0 flex items-end justify-center sm:items-center sm:p-6">
         <div
@@ -35,12 +35,12 @@ $maxWidth = [
             x-transition:leave="transition duration-200 ease-in"
             x-transition:leave-start="translate-y-0 opacity-100 sm:scale-100"
             x-transition:leave-end="translate-y-full opacity-0 sm:translate-y-3 sm:scale-[0.97]"
-            class="sheet-panel pointer-events-auto {{ $maxWidth }}"
+            class="dialog pointer-events-auto {{ $maxWidth }}"
         >
             <div class="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-                <span class="h-1.5 w-10 rounded-full bg-ink-200 dark:bg-white/15"></span>
+                <span class="h-1 w-9 rounded-full bg-line-strong"></span>
             </div>
-            <div class="sheet-body pt-4 sm:pt-7">
+            <div class="dialog-body pt-4 sm:pt-6">
                 {{ $slot }}
             </div>
         </div>

@@ -21,14 +21,14 @@
     })" x-init="init()" class="space-y-6">
 
         <template x-if="errorMessage">
-            <div class="alert alert-error" role="alert">
+            <div class="alert alert-neg" role="alert">
                 <x-icon name="alert-circle" class="mt-0.5 h-4 w-4" />
                 <span x-text="errorMessage"></span>
             </div>
         </template>
 
         <template x-if="noticeMessage">
-            <div class="alert alert-success" role="status">
+            <div class="alert alert-pos" role="status">
                 <x-icon name="check-circle" class="mt-0.5 h-4 w-4" />
                 <span x-text="noticeMessage"></span>
             </div>
@@ -50,11 +50,11 @@
                         @focus="selectDigit(index)"
                         @paste="handlePaste($event, index)"
                         class="input h-14 min-h-0 w-full min-w-0 max-w-[3.25rem] px-0 text-center text-xl font-bold tabular-nums sm:h-16 sm:text-2xl"
-                        :class="(digit ? '!border-brand-500 text-brand-700 dark:!border-brand-400 dark:text-brand-200' : '') + (index === 2 ? ' mr-2 sm:mr-3' : '')">
+                        :class="(digit ? '!border-brand text-brand-fg' : '') + (index === 2 ? ' mr-2 sm:mr-3' : '')">
                 </template>
             </div>
-            <p class="mt-3 text-sm text-ink-500 dark:text-ink-400">
-                Sent to <span class="font-semibold text-ink-800 dark:text-ink-200">{{ $email }}</span>
+            <p class="mt-3 text-sm text-fg-2">
+                Sent to <span class="font-semibold text-fg">{{ $email }}</span>
             </p>
         </div>
 
@@ -70,7 +70,7 @@
                 </span>
             </button>
 
-            <button type="button" @click="resendOtp()" :disabled="countdown > 0 || resendLoading" class="btn btn-ghost btn-block">
+            <button type="button" @click="resendOtp()" :disabled="countdown > 0 || resendLoading" class="btn btn-tertiary btn-block">
                 <span x-show="countdown > 0 && !resendLoading" x-text="`Resend code in ${countdown}s`" class="tabular-nums"></span>
                 <span x-show="countdown <= 0 && !resendLoading" x-cloak>Didn't get it? Resend code</span>
                 <span x-show="resendLoading" x-cloak>Sending…</span>
@@ -78,7 +78,7 @@
         </div>
 
         <p class="text-center">
-            <a href="{{ route('login') }}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-500 hover:text-ink-900 dark:text-ink-400 dark:hover:text-white">
+            <a href="{{ route('login') }}" class="inline-flex items-center gap-1.5 text-sm font-semibold text-fg-2 hover:text-fg">
                 <x-icon name="arrow-left" class="h-4 w-4" /> {{ $isSignup ? 'Back to log in' : 'Use password instead' }}
             </a>
         </p>
