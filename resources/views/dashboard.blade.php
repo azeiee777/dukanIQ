@@ -223,35 +223,37 @@
         defaultForm: {{ \Illuminate\Support\Js::from($initialForm) }}
     })" x-init="init()" x-on:keydown.escape.window="closeModal()" class="animate-fade-in">
 
-        <x-page-header title="Overview" :description="'Welcome back, ' . $firstName . '. Here\'s how the shop is doing — ' . strtolower($rangeLabel === 'All time' ? 'all time' : $rangeLabel) . '.'">
-            <x-slot:actions>
-                <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-secondary">
-                    <x-icon name="download" class="h-4 w-4" /> Export
-                </a>
-                <button type="button" @click="openCreateModal()" class="btn btn-primary hidden sm:inline-flex">
-                    <x-icon name="plus" class="h-4 w-4" stroke="2" /> New entry
-                </button>
-            </x-slot:actions>
-        </x-page-header>
-
-        {{-- Period --}}
-        <div class="mb-5 flex flex-wrap items-center gap-3">
-            <div class="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
-                <div class="segmented" role="tablist" aria-label="Period">
-                    @foreach (['today' => 'Today', 'month' => 'This month', 'all' => 'All time'] as $key => $label)
-                        <a href="{{ route('dashboard', ['date' => $key, 'type' => request('type'), 'category' => request('category')]) }}" role="tab"
-                            aria-selected="{{ $activeRange === $key ? 'true' : 'false' }}"
-                            class="segment {{ $activeRange === $key ? 'segment-active' : '' }}">{{ $label }}</a>
-                    @endforeach
-                    <button type="button" role="tab" @click="showDateFilters = !showDateFilters" :aria-expanded="showDateFilters"
-                        class="segment {{ $activeRange === 'custom' ? 'segment-active' : '' }}">
-                        <x-icon name="calendar" class="h-3.5 w-3.5" />
-                        {{ $activeRange === 'custom' ? $rangeLabel : 'Custom' }}
+        {{-- Header: date, greeting, period and primary actions in one band --}}
+        <header class="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+            <div>
+                <p class="kicker">{{ now()->format('l, j F Y') }}</p>
+                <h1 class="page-title mt-1.5">Welcome back, {{ $firstName }}</h1>
+            </div>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div class="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
+                    <div class="segmented" role="tablist" aria-label="Period">
+                        @foreach (['today' => 'Today', 'month' => 'This month', 'all' => 'All time'] as $key => $label)
+                            <a href="{{ route('dashboard', ['date' => $key, 'type' => request('type'), 'category' => request('category')]) }}" role="tab"
+                                aria-selected="{{ $activeRange === $key ? 'true' : 'false' }}"
+                                class="segment {{ $activeRange === $key ? 'segment-active' : '' }}">{{ $label }}</a>
+                        @endforeach
+                        <button type="button" role="tab" @click="showDateFilters = !showDateFilters" :aria-expanded="showDateFilters"
+                            class="segment {{ $activeRange === 'custom' ? 'segment-active' : '' }}">
+                            <x-icon name="calendar" class="h-3.5 w-3.5" />
+                            {{ $activeRange === 'custom' ? $rangeLabel : 'Custom' }}
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-secondary flex-1 sm:flex-none">
+                        <x-icon name="download" class="h-4 w-4" /> Export
+                    </a>
+                    <button type="button" @click="openCreateModal()" class="btn btn-primary hidden sm:inline-flex">
+                        <x-icon name="plus" class="h-4 w-4" stroke="2" /> New entry
                     </button>
                 </div>
             </div>
-            <span class="caption hidden sm:inline">{{ count($transactions) }} {{ \Illuminate\Support\Str::plural('transaction', count($transactions)) }}</span>
-        </div>
+        </header>
 
         <div x-show="showDateFilters" x-cloak
             x-transition:enter="transition duration-200 ease-out-expo" x-transition:enter-start="-translate-y-1 opacity-0" x-transition:enter-end="translate-y-0 opacity-100"
@@ -276,36 +278,66 @@
             </form>
         </div>
 
-        {{-- KPIs --}}
-        <section class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label="Key figures">
-            <x-stat :label="$profit < 0 ? 'Net loss' : 'Net profit'" icon="trending-up" :tone="$profit < 0 ? 'neg' : 'pos'" class="col-span-2 sm:col-span-1">
-                <span class="{{ $profit < 0 ? 'text-neg' : '' }}"><x-money :value="$profit" /></span>
-                <x-slot:footer>Sales minus expenses</x-slot:footer>
-            </x-stat>
-            <x-stat label="Sales" icon="arrow-in" tone="pos">
-                <x-money :value="$income" />
-                <x-slot:footer>{{ $sales->count() }} {{ \Illuminate\Support\Str::plural('sale', $sales->count()) }}@if ($sales->count()) · avg <x-money :value="$avgSale" />@endif</x-slot:footer>
-            </x-stat>
-            <x-stat label="Expenses" icon="arrow-out" tone="neg">
-                <x-money :value="$expense" />
-                <x-slot:footer>{{ $expenses->count() }} {{ \Illuminate\Support\Str::plural('entry', $expenses->count()) }}@if ($topCategory) · most on {{ $topCategory }}@endif</x-slot:footer>
-            </x-stat>
-            <x-stat label="Profit margin" icon="percent" tone="brand" class="col-span-2 sm:col-span-1">
-                {{ $margin !== null ? $margin . '%' : '—' }}
-                <x-slot:footer>
-                    <div class="mt-1 flex h-1.5 overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-line" title="Expenses as a share of sales">
-                        <div class="h-full rounded-full bg-chart-neg" style="width: {{ $expenseShare }}%"></div>
+        {{-- Hero: the one view of money that matters, with context --}}
+        <section class="dark island" aria-label="Performance for {{ $rangeLabel }}">
+            <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+                <div class="island-divider border-b p-5 sm:p-6 lg:border-b-0 lg:border-r">
+                    <p class="kicker">{{ $profit < 0 ? 'Net loss' : 'Net profit' }} · {{ $rangeLabel }}</p>
+                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <p class="num text-[2.375rem] font-semibold leading-none tracking-[-0.035em] sm:text-[2.75rem] {{ $profit < 0 ? 'text-neg' : 'text-fg' }}">
+                            <x-money :value="$profit" />
+                        </p>
+                        <x-delta :current="$profit" :previous="$previous['profit'] ?? null" />
                     </div>
-                    <p class="mt-1.5">{{ $income > 0 ? 'Expenses use ' . round($expenseShare) . '% of sales' : 'No sales in this period' }}</p>
-                </x-slot:footer>
-            </x-stat>
+                    <p class="mt-2 text-xs text-fg-3">{{ $previous['label'] ?? 'Sales minus expenses, all time' }}</p>
+
+                    <dl class="mt-6 space-y-3.5 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="flex items-center gap-2 text-fg-2"><span class="h-2 w-2 rounded-sm bg-chart-pos"></span> Money in</dt>
+                            <dd class="flex items-center gap-2"><x-delta :current="$income" :previous="$previous['income'] ?? null" /><span class="num font-medium text-fg"><x-money :value="$income" /></span></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="flex items-center gap-2 text-fg-2"><span class="h-2 w-2 rounded-sm bg-chart-neg"></span> Money out</dt>
+                            <dd class="flex items-center gap-2"><x-delta :current="$expense" :previous="$previous['expense'] ?? null" :invert="true" /><span class="num font-medium text-fg"><x-money :value="$expense" /></span></dd>
+                        </div>
+                        <div class="island-divider flex items-center justify-between gap-3 border-t pt-3.5">
+                            <dt class="text-fg-2">Profit margin</dt>
+                            <dd class="num font-medium {{ $margin !== null && $margin < 0 ? 'text-neg' : 'text-fg' }}">{{ $margin !== null ? $margin . '%' : '—' }}</dd>
+                        </div>
+                    </dl>
+                    <p class="mt-2 text-xs text-fg-3">
+                        @if ($income > 0)
+                            Costs are {{ number_format($expense / $income * 100) }}% of sales{{ $expense > $income ? ' — spending more than you sell' : '' }}.
+                        @else
+                            No sales recorded in this period yet.
+                        @endif
+                    </p>
+                </div>
+
+                <div class="p-5 sm:p-6">
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="card-title">Cash flow</h2>
+                            <p class="text-xs text-fg-3">{{ $cashflow['title'] }}{{ $cashflow['daily'] ? ', by day' : '' }}</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs text-fg-2" aria-hidden="true">
+                            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-chart-pos"></span> In</span>
+                            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-chart-neg"></span> Out</span>
+                        </div>
+                    </div>
+                    <x-cashflow-chart :buckets="$cashflow['buckets']" />
+                </div>
+            </div>
         </section>
 
         <div class="mt-4 grid gap-4 lg:mt-6 lg:gap-6 xl:grid-cols-12">
             {{-- Transactions --}}
             <section class="card overflow-hidden md:overflow-visible xl:col-span-8" aria-labelledby="tx-heading">
                 <div class="card-head flex-wrap">
-                    <h2 id="tx-heading" class="card-title">Transactions</h2>
+                    <div>
+                        <h2 id="tx-heading" class="card-title">Transactions</h2>
+                        <p class="text-xs text-fg-3">{{ count($transactions) }} {{ \Illuminate\Support\Str::plural('entry', count($transactions)) }}@if ($sales->count()) · avg sale <x-money :value="$avgSale" />@endif</p>
+                    </div>
                     <div class="flex items-center gap-2">
                         <div class="segmented" role="tablist" aria-label="Transaction type">
                             @foreach (['all' => 'All', 'sale' => 'Income', 'expense' => 'Expenses'] as $key => $label)
@@ -437,7 +469,7 @@
             </section>
 
             {{-- Right rail --}}
-            <div class="grid content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
+            <div class="grid min-w-0 content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
                 <section x-data="businessPosition({
                         cashProfit: {{ \Illuminate\Support\Js::from($profit) }},
                         stockValue: {{ \Illuminate\Support\Js::from((float) $position['stockValue']) }},
@@ -478,6 +510,32 @@
                         <span class="text-sm font-medium text-fg">Net business worth</span>
                         <span class="num text-lg font-semibold" :class="totalWorth() < 0 ? 'text-neg' : 'text-fg'" x-text="formatCurrency(totalWorth())"><x-money :value="$profit" /></span>
                     </div>
+                </section>
+
+                @php
+                    $byCategory = $expenses->groupBy('category')->map->sum('amount')->sortDesc();
+                    $catTotal = max(1, $byCategory->sum());
+                @endphp
+                <section class="card" aria-labelledby="spend-heading">
+                    <div class="card-head">
+                        <h2 id="spend-heading" class="card-title flex items-center gap-2"><x-icon name="pie" class="h-4 w-4 text-fg-3" /> Spending</h2>
+                        <a href="{{ route('reports.index', $hasCustomRange ? ['start_date' => request('start_date'), 'end_date' => request('end_date')] : ['date' => $currentFilters['date']]) }}" class="btn btn-tertiary btn-sm -mr-1.5">Report <x-icon name="chevron-right" class="h-3.5 w-3.5" /></a>
+                    </div>
+                    @if ($byCategory->count())
+                        <ul class="space-y-3 px-4 py-4 sm:px-5">
+                            @foreach ($byCategory->take(5) as $name => $amount)
+                                <li>
+                                    <div class="mb-1 flex items-baseline justify-between gap-3 text-sm">
+                                        <span class="truncate text-fg-2">{{ $name }}</span>
+                                        <span class="num font-medium text-fg"><x-money :value="$amount" /><span class="ml-1.5 text-xs font-normal text-fg-3">{{ round($amount / $catTotal * 100) }}%</span></span>
+                                    </div>
+                                    <div class="h-1.5 overflow-hidden rounded-full bg-surface-2"><div class="h-full rounded-full bg-chart-neg" style="width: {{ max(2, $amount / $byCategory->max() * 100) }}%"></div></div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="px-4 py-4 text-sm text-fg-2 sm:px-5">No expenses in this period.</p>
+                    @endif
                 </section>
 
                 <section class="card" aria-labelledby="low-heading">

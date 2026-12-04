@@ -32,7 +32,7 @@
                 style="background-image: linear-gradient(rgb(var(--line)) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line)) 1px, transparent 1px); background-size: 32px 32px; mask-image: radial-gradient(ellipse at 60% 40%, black 20%, transparent 70%);"></div>
 
             <div class="relative flex h-full flex-col justify-center px-12 xl:px-16">
-                <p class="overline mb-3 text-brand-fg">Built for shopkeepers</p>
+                <p class="kicker mb-3 text-brand-fg">Built for shopkeepers</p>
                 <h2 class="max-w-md text-3xl font-semibold leading-tight tracking-[-0.03em] text-fg xl:text-4xl">
                     Your shop's books — clear, current, and always in your pocket.
                 </h2>

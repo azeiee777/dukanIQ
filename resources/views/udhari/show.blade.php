@@ -107,7 +107,7 @@
         @endif
 
         <div class="grid gap-4 lg:gap-6 xl:grid-cols-12">
-            <div class="grid content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
+            <div class="grid min-w-0 content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
                 {{-- Balance --}}
                 <section class="card overflow-hidden" aria-labelledby="balance-heading">
                     <div class="card-body">

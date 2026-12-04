@@ -60,19 +60,64 @@
             </x-slot:actions>
         </x-page-header>
 
-        <section class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label="Udhari summary">
-            <x-stat label="You'll get" icon="arrow-in" tone="pos" :hint="($counts['get'] ?? 0) . ' ' . \Illuminate\Support\Str::plural('party', $counts['get'] ?? 0) . ' owe you'">
-                <span class="text-pos"><x-money :value="$totals['receivable']" /></span>
-            </x-stat>
-            <x-stat label="You'll give" icon="arrow-out" tone="neg" :hint="'You owe ' . ($counts['give'] ?? 0) . ' ' . \Illuminate\Support\Str::plural('party', $counts['give'] ?? 0)">
-                <span class="text-neg"><x-money :value="$totals['payable']" /></span>
-            </x-stat>
-            <x-stat label="Net position" icon="scale" :tone="$net < 0 ? 'neg' : 'brand'" :hint="$net > 0 ? 'More owed to you than you owe' : ($net < 0 ? 'You owe more than you are owed' : 'Everything balances out')">
-                <span class="{{ $net < 0 ? 'text-neg' : '' }}">{{ $net > 0 ? '+' : '' }}<x-money :value="$net" /></span>
-            </x-stat>
-            <x-stat label="Parties" icon="users" tone="neutral" :hint="($counts['settled'] ?? 0) . ' settled'">
-                {{ $parties->count() }}
-            </x-stat>
+        @php
+            $receivable = (float) $totals['receivable'];
+            $payable = (float) $totals['payable'];
+            $flow = max(1, $receivable + $payable);
+            $toCollect = $rows->where('side', 'get')->sortByDesc('balance')->take(4);
+            $toPay = $rows->where('side', 'give')->sortBy('balance')->take(4);
+        @endphp
+        <section class="dark island" aria-label="Udhari summary">
+            <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+                <div class="island-divider border-b p-5 sm:p-6 lg:border-b-0 lg:border-r">
+                    <p class="kicker">Net position</p>
+                    <p class="num mt-3 text-[2.375rem] font-semibold leading-none tracking-[-0.035em] sm:text-[2.75rem] {{ $net < 0 ? 'text-neg' : 'text-fg' }}">{{ $net > 0 ? '+' : '' }}<x-money :value="$net" /></p>
+                    <p class="mt-2 text-xs text-fg-3">{{ $net > 0 ? 'More is owed to you than you owe' : ($net < 0 ? 'You owe more than you are owed' : 'Everything balances out') }}</p>
+
+                    <div class="mt-6 flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label="To collect {{ round($receivable / $flow * 100) }}%, to pay {{ round($payable / $flow * 100) }}%">
+                        @if ($receivable > 0)<div class="h-full rounded-full bg-chart-pos" style="width: {{ $receivable / $flow * 100 }}%"></div>@endif
+                        @if ($payable > 0)<div class="h-full rounded-full bg-chart-neg" style="width: {{ $payable / $flow * 100 }}%"></div>@endif
+                        @if ($receivable + $payable <= 0)<div class="h-full w-full rounded-full bg-surface-2"></div>@endif
+                    </div>
+                    <dl class="mt-4 space-y-3.5 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="flex items-center gap-2 text-fg-2"><span class="h-2 w-2 rounded-sm bg-chart-pos"></span> You'll get</dt>
+                            <dd class="num font-medium text-fg"><x-money :value="$receivable" /> <span class="ml-1 text-xs font-normal text-fg-3">{{ $counts['get'] ?? 0 }}</span></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="flex items-center gap-2 text-fg-2"><span class="h-2 w-2 rounded-sm bg-chart-neg"></span> You'll give</dt>
+                            <dd class="num font-medium text-fg"><x-money :value="$payable" /> <span class="ml-1 text-xs font-normal text-fg-3">{{ $counts['give'] ?? 0 }}</span></dd>
+                        </div>
+                        <div class="island-divider flex items-center justify-between gap-3 border-t pt-3.5">
+                            <dt class="text-fg-2">Parties</dt>
+                            <dd class="num font-medium text-fg">{{ $parties->count() }} <span class="ml-1 text-xs font-normal text-fg-3">{{ $counts['settled'] ?? 0 }} settled</span></dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="grid gap-6 p-5 sm:grid-cols-2 sm:p-6">
+                    @foreach ([['Biggest to collect', $toCollect, 'text-pos', 'Nobody owes you right now.'], ['Biggest to pay', $toPay, 'text-neg', "You don't owe anyone right now."]] as [$heading, $list, $tone, $emptyText])
+                        <div>
+                            <h2 class="card-title mb-3">{{ $heading }}</h2>
+                            @if ($list->count())
+                                <ul class="space-y-1">
+                                    @foreach ($list as $row)
+                                        <li>
+                                            <a href="{{ route('udhari.parties.show', $row['party']->id) }}" class="-mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-surface-2">
+                                                <span class="avatar h-7 w-7 text-2xs">{{ $row['initials'] }}</span>
+                                                <span class="min-w-0 flex-1 truncate text-sm text-fg">{{ $row['party']->name }}</span>
+                                                <span class="num text-sm font-medium {{ $tone }}"><x-money :value="abs($row['balance'])" /></span>
+                                            </a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @else
+                                <p class="text-sm text-fg-3">{{ $emptyText }}</p>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
         </section>
 
         <section class="card mt-4 overflow-hidden lg:mt-6" aria-labelledby="parties-heading">

@@ -166,23 +166,61 @@
             </div>
         @endif
 
-        <section class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label="Inventory summary">
-            <x-stat label="Stock value" icon="wallet" tone="brand" hint="At cost price">
-                <x-money :value="$stockValue" />
-            </x-stat>
-            <x-stat label="Retail value" icon="tag" tone="pos" hint="If everything sells at list price">
-                <x-money :value="$retailValue" />
-            </x-stat>
-            <x-stat label="Products" icon="box" tone="neutral" :hint="$products->sum('quantity') . ' units on hand'">
-                {{ $products->count() }}
-            </x-stat>
-            <button type="button" @click="onlyLow = !onlyLow" :aria-pressed="onlyLow" class="text-left">
-                <x-stat label="Low stock" icon="warning" :tone="$lowCount ? 'warn' : 'neutral'" class="h-full transition-shadow hover:shadow-pop"
-                    ::class="onlyLow ? 'ring-2 ring-warn/50' : ''">
-                    <span class="{{ $lowCount ? 'text-warn' : '' }}">{{ $lowCount }}</span>
-                    <x-slot:footer>{{ $lowCount ? 'Tap to show only these' : 'All products above alert level' }}</x-slot:footer>
-                </x-stat>
-            </button>
+        @php
+            $potential = $retailValue - (float) $stockValue;
+            $potentialPct = $retailValue > 0 ? round($potential / $retailValue * 100) : null;
+            $topByValue = $products->sortByDesc(fn ($p) => $p->stockValue())->take(5)->filter(fn ($p) => $p->stockValue() > 0);
+            $topMax = max(1, (float) optional($topByValue->first())->stockValue());
+        @endphp
+        <section class="dark island" aria-label="Inventory summary">
+            <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+                <div class="island-divider border-b p-5 sm:p-6 lg:border-b-0 lg:border-r">
+                    <p class="kicker">Stock value · at cost</p>
+                    <p class="num mt-3 text-[2.375rem] font-semibold leading-none tracking-[-0.035em] text-fg sm:text-[2.75rem]"><x-money :value="$stockValue" /></p>
+                    <p class="mt-2 text-xs text-fg-3">{{ number_format($products->sum('quantity')) }} units across {{ $products->count() }} {{ \Illuminate\Support\Str::plural('product', $products->count()) }}</p>
+
+                    <dl class="mt-6 space-y-3.5 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-fg-2">Retail value</dt>
+                            <dd class="num font-medium text-fg"><x-money :value="$retailValue" /></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-fg-2">Potential profit</dt>
+                            <dd class="num font-medium {{ $potential < 0 ? 'text-neg' : 'text-pos' }}">{{ $potential > 0 ? '+' : '' }}<x-money :value="$potential" />@if ($potentialPct !== null)<span class="ml-1.5 text-xs font-normal text-fg-3">{{ $potentialPct }}%</span>@endif</dd>
+                        </div>
+                        <div class="island-divider flex items-center justify-between gap-3 border-t pt-3.5">
+                            <dt class="text-fg-2">Low stock</dt>
+                            <dd>
+                                <button type="button" @click="onlyLow = !onlyLow" class="badge {{ $lowCount ? 'badge-warn' : 'badge-neutral' }} h-6 px-2 text-xs" :aria-pressed="onlyLow">
+                                    {{ $lowCount }} {{ \Illuminate\Support\Str::plural('item', $lowCount) }}<span x-text="onlyLow ? ' · showing' : ''"></span>
+                                </button>
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="p-5 sm:p-6">
+                    <div class="mb-4">
+                        <h2 class="card-title">Where your money sits</h2>
+                        <p class="text-xs text-fg-3">Top products by stock value</p>
+                    </div>
+                    @if ($topByValue->count())
+                        <ul class="space-y-3.5">
+                            @foreach ($topByValue as $p)
+                                <li>
+                                    <div class="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                                        <span class="truncate text-fg">{{ $p->name }} <span class="ml-1 text-xs text-fg-3 num">{{ number_format($p->quantity) }} units</span></span>
+                                        <span class="num font-medium text-fg"><x-money :value="$p->stockValue()" /><span class="ml-1.5 text-xs font-normal text-fg-3">{{ $stockValue > 0 ? round($p->stockValue() / $stockValue * 100) : 0 }}%</span></span>
+                                    </div>
+                                    <div class="h-1.5 overflow-hidden rounded-full bg-surface-2"><div class="h-full rounded-full bg-brand" style="width: {{ max(2, $p->stockValue() / $topMax * 100) }}%"></div></div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <div class="flex min-h-[9rem] items-center justify-center rounded-xl border border-dashed border-line text-sm text-fg-2">Add products with stock to see where your money sits.</div>
+                    @endif
+                </div>
+            </div>
         </section>
 
         <section class="card mt-4 overflow-hidden md:overflow-visible lg:mt-6" aria-labelledby="products-heading">

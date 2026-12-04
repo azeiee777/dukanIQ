@@ -65,7 +65,9 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // India time by default: "today", "this month" and new-entry dates follow
+    // the shopkeeper's clock. Override with APP_TIMEZONE if ever needed.
+    'timezone' => env('APP_TIMEZONE', 'Asia/Kolkata'),
 
     /*
     |--------------------------------------------------------------------------
