@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 class OtpController extends Controller
 {
@@ -26,30 +27,25 @@ class OtpController extends Controller
         $email = $request->query('email');
         $purpose = $request->query('purpose', Otp::PURPOSE_LOGIN);
 
-        if (!$email || !$this->isSupportedPurpose($purpose)) {
+        if (!is_string($email) || !is_string($purpose) || !$email || !$this->isSupportedPurpose($purpose)) {
             return redirect()->route('login')->with('error', 'Email address is required.');
         }
 
         $user = User::where('email', $email)->first();
 
-        if (!$user) {
-            return redirect()->route('login')->withErrors([
-                'email' => 'We could not find an account with that email address.',
-            ]);
-        }
-
-        if ($purpose === Otp::PURPOSE_SIGNUP && $user->email_verified_at) {
+        // Unknown addresses see the same page, so this cannot be used to find out who has an account.
+        if ($purpose === Otp::PURPOSE_SIGNUP && $user?->email_verified_at) {
             return redirect()->route('login')->with('status', 'Your email is already verified. Log in with your password or request a login OTP.');
         }
 
-        if ($purpose === Otp::PURPOSE_LOGIN && !$user->email_verified_at) {
+        if ($purpose === Otp::PURPOSE_LOGIN && $user && !$user->email_verified_at) {
             return redirect()->route('otp.verify', [
                 'email' => $email,
                 'purpose' => Otp::PURPOSE_SIGNUP,
             ])->with('status', 'Complete signup verification first. The verification OTP below will activate your account.');
         }
 
-        return view('auth.verify-otp', compact('email', 'purpose', 'user'));
+        return view('auth.verify-otp', compact('email', 'purpose'));
     }
 
     /**
@@ -71,22 +67,20 @@ class OtpController extends Controller
 
         $user = User::where('email', $email)->first();
 
-        if (!$user) {
-            return $this->sendFailureResponse($request, 'We could not find an account with that email address.', 422);
-        }
-
         $purpose = $requestedPurpose;
         $message = $purpose === Otp::PURPOSE_LOGIN
-            ? 'Check your email for the login code and enter it to sign in.'
-            : 'Check your email for the verification code.';
+            ? 'If that address has an account, a login code is on its way.'
+            : 'If that address has an account, a verification code is on its way.';
 
-        if ($requestedPurpose === Otp::PURPOSE_LOGIN && !$user->email_verified_at) {
+        if ($requestedPurpose === Otp::PURPOSE_LOGIN && $user && !$user->email_verified_at) {
             $purpose = Otp::PURPOSE_SIGNUP;
             $message = 'Your signup is not complete yet. Check your email for the verification code to activate your account.';
         }
 
         try {
-            $this->otpService->send($email, $purpose);
+            if ($user) {
+                $this->otpService->send($user->email, $purpose);
+            }
 
             if ($request->expectsJson()) {
                 return response()->json([
@@ -101,7 +95,11 @@ class OtpController extends Controller
                 'email' => $email,
                 'purpose' => $purpose,
             ])->with('status', $message);
+        } catch (TooManyRequestsHttpException) {
+            return $this->sendFailureResponse($request, 'Too many codes requested. Please try again in an hour.', 429);
         } catch (\Throwable $exception) {
+            report($exception);
+
             return $this->sendFailureResponse($request, 'Failed to send OTP. Please try again.', 500);
         }
     }
@@ -129,30 +127,17 @@ class OtpController extends Controller
 
         $user = User::where('email', $email)->first();
 
-        if (!$user) {
+        $blocked = !$user || ($purpose === Otp::PURPOSE_LOGIN && !$user->email_verified_at);
+
+        if ($blocked || !$this->otpService->redeem($user->email, $otpCode, $purpose)) {
             throw ValidationException::withMessages([
-                'email' => ['We could not find an account with that email address.'],
+                'otp' => ['That code is wrong or has expired. After five wrong tries you need a new one.'],
             ]);
         }
-
-        if ($purpose === Otp::PURPOSE_LOGIN && !$user->email_verified_at) {
-            throw ValidationException::withMessages([
-                'otp' => ['Please verify your email first.'],
-            ]);
-        }
-
-        $otp = Otp::findValidOtp($email, $otpCode, $purpose);
-
-        if (!$otp) {
-            throw ValidationException::withMessages([
-                'otp' => ['Invalid or expired OTP code.'],
-            ]);
-        }
-
-        $otp->markAsUsed();
 
         if ($purpose === Otp::PURPOSE_SIGNUP && !$user->email_verified_at) {
-            $user->update(['email_verified_at' => now()]);
+            // Not mass assignable, so update() would silently skip it.
+            $user->forceFill(['email_verified_at' => now()])->save();
         }
 
         auth()->login($user);

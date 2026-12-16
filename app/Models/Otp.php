@@ -20,6 +20,14 @@ class Otp extends Model
         'used',
     ];
 
+    protected $attributes = [
+        'used' => false,
+    ];
+
+    protected $hidden = [
+        'otp',
+    ];
+
     protected $casts = [
         'expires_at' => 'datetime',
         'used' => 'boolean',
@@ -42,11 +50,11 @@ class Otp extends Model
     }
 
     /**
-     * Mark OTP as used
+     * Spend the code. Returns false if another request spent it first.
      */
     public function markAsUsed(): bool
     {
-        return $this->update(['used' => true]);
+        return self::whereKey($this->getKey())->where('used', false)->update(['used' => true]) === 1;
     }
 
     /**

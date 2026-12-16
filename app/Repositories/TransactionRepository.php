@@ -46,6 +46,7 @@ class TransactionRepository implements TransactionRepositoryInterface
     {
         return Transaction::where('id', $id)
             ->where('user_id', $userId)
+            ->firstOrFail()
             ->delete();
     }
 }

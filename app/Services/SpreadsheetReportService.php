@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Party;
 use App\Models\Product;
 use Illuminate\Support\Collection;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -78,7 +79,7 @@ class SpreadsheetReportService
             $value = $product->stockValue();
             $totalValue += $value;
 
-            $sheet->setCellValue("A{$row}", $product->name);
+            $sheet->setCellValueExplicit("A{$row}", $product->name, DataType::TYPE_STRING);
             $sheet->setCellValue("B{$row}", (float) $product->cost_price);
             $sheet->setCellValue("C{$row}", (float) $product->sell_price);
             $sheet->setCellValue("D{$row}", $product->quantity);
@@ -159,8 +160,8 @@ class SpreadsheetReportService
             $balance = $party->balance();
             $status = $balance == 0 ? 'Settled' : ($balance > 0 ? 'Owes You' : 'You Owe');
 
-            $sheet->setCellValue("A{$row}", $party->name);
-            $sheet->setCellValue("B{$row}", $party->phone ?? '-');
+            $sheet->setCellValueExplicit("A{$row}", $party->name, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("B{$row}", $party->phone ?? '-', DataType::TYPE_STRING);
             $sheet->setCellValue("C{$row}", abs($balance));
             $sheet->setCellValue("D{$row}", $status);
             $sheet->getStyle("C{$row}")->getNumberFormat()->setFormatCode('"₹"#,##0.00');

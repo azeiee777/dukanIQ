@@ -56,7 +56,7 @@ class ProductService
         }
 
         return DB::transaction(function () use ($productId, $quantity, $unitCost, $date, $note) {
-            $product = $this->find($productId);
+            $product = $this->repository->findForUpdate($productId, Auth::id());
 
             $product->update([
                 'quantity' => $product->quantity + $quantity,
@@ -86,7 +86,7 @@ class ProductService
         }
 
         return DB::transaction(function () use ($productId, $signedQuantity, $date, $note) {
-            $product = $this->find($productId);
+            $product = $this->repository->findForUpdate($productId, Auth::id());
             $newQuantity = $product->quantity + $signedQuantity;
 
             if ($newQuantity < 0) {
@@ -119,7 +119,7 @@ class ProductService
         }
 
         return DB::transaction(function () use ($productId, $quantity, $date, $transactionId) {
-            $product = $this->find($productId);
+            $product = $this->repository->findForUpdate($productId, Auth::id());
 
             if ($product->quantity < $quantity) {
                 throw ValidationException::withMessages([
@@ -148,7 +148,9 @@ class ProductService
     public function reverseSaleDeduction(int $transactionId): void
     {
         DB::transaction(function () use ($transactionId) {
+            // Scoped to the signed-in shop: transaction ids come from the URL.
             $movement = StockMovement::where('transaction_id', $transactionId)
+                ->where('user_id', Auth::id())
                 ->where('type', StockMovement::TYPE_SALE)
                 ->first();
 
@@ -156,7 +158,7 @@ class ProductService
                 return;
             }
 
-            $product = $movement->product;
+            $product = Product::whereKey($movement->product_id)->where('user_id', Auth::id())->lockForUpdate()->first();
             if ($product) {
                 $product->update(['quantity' => $product->quantity + abs($movement->quantity)]);
             }

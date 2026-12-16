@@ -8,6 +8,9 @@ interface ProductRepositoryInterface
 
     public function find(int $id, int $userId);
 
+    /** Same as find(), holding the row so two sales cannot read the same quantity. */
+    public function findForUpdate(int $id, int $userId);
+
     public function create(array $data);
 
     public function update(int $id, array $data, int $userId);

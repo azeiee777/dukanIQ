@@ -9,6 +9,8 @@ use App\Services\UdhariService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -227,7 +229,7 @@ class TransactionController extends Controller
         } else {
             foreach ($sales as $t) {
                 $sheet->setCellValue("A{$row}", $t->date->format('d M Y'));
-                $sheet->setCellValue("B{$row}", $t->description);
+                $sheet->setCellValueExplicit("B{$row}", $t->description, DataType::TYPE_STRING);
                 $sheet->setCellValue("C{$row}", (float) $t->amount);
                 $sheet->getStyle("C{$row}")->getNumberFormat()->setFormatCode('"₹"#,##0.00');
                 $sheet->getStyle("C{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
@@ -295,8 +297,8 @@ class TransactionController extends Controller
             foreach ($groups as $category => $items) {
                 foreach ($items as $t) {
                     $sheet->setCellValue("E{$row}", $t->date->format('d M Y'));
-                    $sheet->setCellValue("F{$row}", $t->category ?? '-');
-                    $sheet->setCellValue("G{$row}", $t->description);
+                    $sheet->setCellValueExplicit("F{$row}", $t->category ?? '-', DataType::TYPE_STRING);
+                    $sheet->setCellValueExplicit("G{$row}", $t->description, DataType::TYPE_STRING);
                     $sheet->setCellValue("H{$row}", (float) $t->amount);
                     $sheet->getStyle("H{$row}")->getNumberFormat()->setFormatCode('"₹"#,##0.00');
                     $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
@@ -374,13 +376,13 @@ class TransactionController extends Controller
     private function validateTransaction(Request $request): array
     {
         return $request->validate([
-            'amount' => 'required|numeric|min:0.01',
+            'amount' => 'required|numeric|min:0.01|max:9999999999',
             'type' => 'required|in:sale,expense',
             'description' => 'required|string|max:255',
-            'date' => 'required|date',
+            'date' => 'required|date|after:1999-12-31|before:2100-01-01',
             'category' => 'nullable|string|max:50|required_if:type,expense',
-            'product_id' => 'nullable|integer|exists:products,id',
-            'quantity' => 'nullable|integer|min:1|required_with:product_id',
+            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('user_id', Auth::id())],
+            'quantity' => 'nullable|integer|min:1|max:1000000|required_with:product_id',
         ]);
     }
 }

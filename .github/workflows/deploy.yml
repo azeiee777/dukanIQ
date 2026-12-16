@@ -1,6 +1,7 @@
-name: Deploy to Hostinger
+name: Test and deploy
 
 on:
+  pull_request:
   push:
     branches:
       - main
@@ -9,14 +10,44 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: hostinger-production
-  cancel-in-progress: true
-
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, fileinfo, pdo_sqlite, gd, zip
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Refuse packages with known vulnerabilities
+        run: composer audit --no-dev --abandoned=ignore
+      - run: npm ci
+      - run: npm run build
+      - name: Run tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
   deploy:
     name: Build and Deploy
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Never cancel a deployment that is already touching the server.
+    concurrency:
+      group: hostinger-production
+      cancel-in-progress: false
     env:
       HOSTINGER_HOST: ${{ vars.HOSTINGER_HOST || secrets.HOSTINGER_HOST }}
       HOSTINGER_PORT: ${{ vars.HOSTINGER_PORT || secrets.HOSTINGER_PORT }}
@@ -55,8 +86,8 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
-          extensions: mbstring, dom, fileinfo, pdo_mysql
+          php-version: '8.3'
+          extensions: mbstring, dom, fileinfo, pdo_mysql, gd, zip
           coverage: none
 
       - name: Set up Node.js
@@ -66,7 +97,7 @@ jobs:
           cache: npm
 
       - name: Install PHP dependencies
-        run: composer update --with-all-dependencies --no-dev --prefer-dist --optimize-autoloader --no-interaction
+        run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 
       - name: Install Node dependencies
         run: npm ci
@@ -156,8 +187,11 @@ jobs:
 
           cd "\$APP_PATH"
           "\$PHP_BIN" artisan optimize:clear
+          # Stops the deployment here, before any change, if the copy is not complete.
+          "\$PHP_BIN" artisan db:backup
           "\$PHP_BIN" artisan migrate --force
           "\$PHP_BIN" artisan config:cache
+          "\$PHP_BIN" artisan route:cache
           "\$PHP_BIN" artisan view:cache
           "\$PHP_BIN" artisan up || true
 
@@ -167,3 +201,10 @@ jobs:
             "\$TEMP_PATH/laravel_app.tar.gz" \
             "\$TEMP_PATH/public_html.tar.gz"
           EOF
+
+      - name: Check the live site
+        run: |
+          set -euo pipefail
+          for path in /health /login; do
+            curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "https://dukaniq.abdulajij.in$path"
+          done
