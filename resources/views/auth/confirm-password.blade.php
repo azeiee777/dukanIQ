@@ -1,5 +1,5 @@
 ﻿<x-guest-layout>
-    <x-auth-header icon="shield" title="Confirm it's you"
+    <x-auth-header title="Confirm it's you"
         subtitle="This is a secure area. Please enter your password to continue." />
 
     <form method="POST" action="{{ route('password.confirm') }}" class="space-y-4">

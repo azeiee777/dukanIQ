@@ -1,5 +1,5 @@
 ﻿<x-guest-layout>
-    <x-auth-header icon="lock" title="Reset your password"
+    <x-auth-header title="Reset your password"
         subtitle="Enter the email you signed up with and we'll send you a link to choose a new password." />
 
     @if (session('status'))

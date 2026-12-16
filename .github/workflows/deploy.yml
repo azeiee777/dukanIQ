@@ -167,7 +167,7 @@ jobs:
               "\$PHP_BIN" artisan up || true
             }
             trap cleanup EXIT
-            "\$PHP_BIN" artisan down || true
+            "\$PHP_BIN" artisan down --render="errors::503" --retry=15 || "\$PHP_BIN" artisan down || true
           fi
 
           rm -rf "\$TEMP_PATH/laravel_app" "\$TEMP_PATH/public_html"

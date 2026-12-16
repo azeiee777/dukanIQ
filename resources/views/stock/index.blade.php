@@ -13,10 +13,10 @@
         ];
     @endphp
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         function stockPage(config) {
             return {
-                showProductModal: false,
+                showProductModal: config.openAdd,
                 showPurchaseModal: false,
                 showAdjustModal: false,
                 showDeleteConfirm: false,
@@ -140,15 +140,16 @@
 
     <div x-data="stockPage({
         defaultDate: {{ \Illuminate\Support\Js::from($defaultDate) }},
-        productsBaseUrl: {{ \Illuminate\Support\Js::from(url('/stock/products')) }}
+        productsBaseUrl: {{ \Illuminate\Support\Js::from(url('/stock/products')) }},
+        openAdd: {{ request()->boolean('new') ? 'true' : 'false' }}
     })" x-on:keydown.escape.window="closeAll()" class="animate-fade-in">
 
-        <x-page-header title="Stock" description="Track what's on your shelves, what it's worth, and what needs restocking.">
+        <x-page-header title="Stock" :description="$lowCount ? $lowCount . ' ' . \Illuminate\Support\Str::plural('product', $lowCount) . ' running low. Time to restock.' : 'What is on your shelves and what it is worth.'" tone="marigold" who="crate">
             <x-slot:actions>
-                <a href="{{ route('stock.export') }}" class="btn btn-secondary"><x-icon name="download" class="h-4 w-4" /> Export</a>
-                <button type="button" @click="openAddProduct()" class="btn btn-primary hidden sm:inline-flex">
+                <button type="button" @click="openAddProduct()" class="btn btn-primary">
                     <x-icon name="plus" class="h-4 w-4" stroke="2" /> Add product
                 </button>
+                <a href="{{ route('stock.export') }}" class="btn btn-secondary"><x-icon name="download" class="h-4 w-4" /> Excel</a>
             </x-slot:actions>
         </x-page-header>
 
@@ -168,74 +169,50 @@
 
         @php
             $potential = $retailValue - (float) $stockValue;
-            $potentialPct = $retailValue > 0 ? round($potential / $retailValue * 100) : null;
             $topByValue = $products->sortByDesc(fn ($p) => $p->stockValue())->take(5)->filter(fn ($p) => $p->stockValue() > 0);
             $topMax = max(1, (float) optional($topByValue->first())->stockValue());
         @endphp
-        <section class="dark island" aria-label="Inventory summary">
-            <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-                <div class="island-divider border-b p-5 sm:p-6 lg:border-b-0 lg:border-r">
-                    <p class="kicker">Stock value · at cost</p>
-                    <p class="num mt-3 text-[2.375rem] font-semibold leading-none tracking-[-0.035em] text-fg sm:text-[2.75rem]"><x-money :value="$stockValue" /></p>
-                    <p class="mt-2 text-xs text-fg-3">{{ number_format($products->sum('quantity')) }} units across {{ $products->count() }} {{ \Illuminate\Support\Str::plural('product', $products->count()) }}</p>
-
-                    <dl class="mt-6 space-y-3.5 text-sm">
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="text-fg-2">Retail value</dt>
-                            <dd class="num font-medium text-fg"><x-money :value="$retailValue" /></dd>
-                        </div>
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="text-fg-2">Potential profit</dt>
-                            <dd class="num font-medium {{ $potential < 0 ? 'text-neg' : 'text-pos' }}">{{ $potential > 0 ? '+' : '' }}<x-money :value="$potential" />@if ($potentialPct !== null)<span class="ml-1.5 text-xs font-normal text-fg-3">{{ $potentialPct }}%</span>@endif</dd>
-                        </div>
-                        <div class="island-divider flex items-center justify-between gap-3 border-t pt-3.5">
-                            <dt class="text-fg-2">Low stock</dt>
-                            <dd>
-                                <button type="button" @click="onlyLow = !onlyLow" class="badge {{ $lowCount ? 'badge-warn' : 'badge-neutral' }} h-6 px-2 text-xs" :aria-pressed="onlyLow">
-                                    {{ $lowCount }} {{ \Illuminate\Support\Str::plural('item', $lowCount) }}<span x-text="onlyLow ? ' · showing' : ''"></span>
-                                </button>
-                            </dd>
-                        </div>
-                    </dl>
-                </div>
-
-                <div class="p-5 sm:p-6">
-                    <div class="mb-4">
-                        <h2 class="card-title">Where your money sits</h2>
-                        <p class="text-xs text-fg-3">Top products by stock value</p>
-                    </div>
-                    @if ($topByValue->count())
-                        <ul class="space-y-3.5">
-                            @foreach ($topByValue as $p)
-                                <li>
-                                    <div class="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
-                                        <span class="truncate text-fg">{{ $p->name }} <span class="ml-1 text-xs text-fg-3 num">{{ number_format($p->quantity) }} units</span></span>
-                                        <span class="num font-medium text-fg"><x-money :value="$p->stockValue()" /><span class="ml-1.5 text-xs font-normal text-fg-3">{{ $stockValue > 0 ? round($p->stockValue() / $stockValue * 100) : 0 }}%</span></span>
-                                    </div>
-                                    <div class="h-1.5 overflow-hidden rounded-full bg-surface-2"><div class="h-full rounded-full bg-brand" style="width: {{ max(2, $p->stockValue() / $topMax * 100) }}%"></div></div>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @else
-                        <div class="flex min-h-[9rem] items-center justify-center rounded-xl border border-dashed border-line text-sm text-fg-2">Add products with stock to see where your money sits.</div>
-                    @endif
-                </div>
-            </div>
+        <section class="stat-strip" aria-label="Stock summary">
+            <x-stat label="Stock value" tone="iris"><x-money :value="$stockValue" /><x-slot:note>What you paid for it</x-slot:note></x-stat>
+            <x-stat label="Selling value" tone="mint"><x-money :value="$retailValue" />
+                <x-slot:note>{{ $potential >= 0 ? 'Profit if all sells: ' : 'Loss if all sells: ' }}<x-money :value="abs($potential)" /></x-slot:note>
+            </x-stat>
+            <x-stat label="Units on hand" tone="marigold">{{ number_format($products->sum('quantity')) }}<x-slot:note>{{ $products->count() }} {{ \Illuminate\Support\Str::plural('product', $products->count()) }}</x-slot:note></x-stat>
+            <x-stat label="Running low" tone="coral" as="button" @click="onlyLow = !onlyLow" ::aria-pressed="onlyLow">{{ $lowCount }}
+                <x-slot:note><span x-text="onlyLow ? 'Showing only these' : 'Tap to see them'">Tap to see them</span></x-slot:note>
+            </x-stat>
         </section>
 
-        <section class="card mt-4 overflow-hidden md:overflow-visible lg:mt-6" aria-labelledby="products-heading">
+        @if ($topByValue->count() > 1)
+            <section class="card mt-3 sm:mt-4" aria-labelledby="top-heading">
+                <div class="card-head"><div><h2 id="top-heading" class="card-title">Where your money sits</h2><p class="caption mt-0.5">Products holding the most stock value</p></div></div>
+                <ul class="grid gap-x-8 gap-y-4 px-4 pb-5 sm:px-6 sm:pb-6 md:grid-cols-2">
+                    @foreach ($topByValue->take(4) as $p)
+                        <li class="min-w-0">
+                            <div class="mb-1.5 flex items-baseline justify-between gap-3">
+                                <span class="truncate font-medium">{{ $p->name }}</span>
+                                <span class="num whitespace-nowrap font-medium"><x-money :value="$p->stockValue()" /> <span class="ml-1 text-sm font-normal text-fg-3">{{ $stockValue > 0 ? round($p->stockValue() / $stockValue * 100) : 0 }}%</span></span>
+                            </div>
+                            <span class="bar"><i style="width: {{ max(2, $p->stockValue() / $topMax * 100) }}%"></i></span>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
+        <section class="card mt-3 overflow-hidden md:overflow-visible sm:mt-4" aria-labelledby="products-heading">
             <div class="card-head flex-wrap">
                 <h2 id="products-heading" class="card-title">Products <span class="ml-1 font-normal text-fg-3">{{ $products->count() }}</span></h2>
                 @if ($products->count())
                     <div class="flex w-full items-center gap-2 sm:w-auto">
                         <div class="relative flex-1 sm:w-60 sm:flex-none">
                             <x-icon name="search" class="field-icon" />
-                            <input type="search" x-model="query" placeholder="Search products" class="input input-icon h-9 sm:h-8" aria-label="Search products">
+                            <input type="search" x-model="query" placeholder="Search products" class="input input-icon input-sm" aria-label="Search products">
                         </div>
                         <div class="segmented" role="tablist" aria-label="Filter">
-                            <button type="button" role="tab" @click="onlyLow = false" :class="!onlyLow ? 'segment-active' : ''" class="segment h-8 px-2.5 text-xs sm:h-7">All</button>
-                            <button type="button" role="tab" @click="onlyLow = true" :class="onlyLow ? 'segment-active' : ''" class="segment h-8 px-2.5 text-xs sm:h-7">
-                                <span class="dot bg-warn"></span> Low
+                            <button type="button" role="tab" @click="onlyLow = false" :class="!onlyLow ? 'segment-active' : ''" class="segment">All</button>
+                            <button type="button" role="tab" @click="onlyLow = true" :class="onlyLow ? 'segment-active' : ''" class="segment">
+                                <span class="dot bg-[#ffb31a]"></span> Low
                             </button>
                         </div>
                     </div>
@@ -270,7 +247,7 @@
                                 <tr x-show="matches({{ \Illuminate\Support\Js::from($product->name) }}, {{ $isLow ? 'true' : 'false' }})">
                                     <td class="max-w-0">
                                         <div class="flex items-center gap-3">
-                                            <span class="avatar h-8 w-8 rounded-lg text-xs">{{ mb_strtoupper(mb_substr($product->name, 0, 1)) }}</span>
+                                            <span class="avatar {{ ['', 'avatar-mint', 'avatar-marigold', 'avatar-coral'][$loop->index % 4] }} h-9 w-9 text-sm">{{ mb_strtoupper(mb_substr($product->name, 0, 1)) }}</span>
                                             <span class="truncate font-medium text-fg">{{ $product->name }}</span>
                                         </div>
                                     </td>
@@ -280,8 +257,8 @@
                                     <td>
                                         <div class="flex items-center gap-2.5">
                                             <span class="num w-10 font-medium {{ $isLow ? 'text-warn' : 'text-fg' }}">{{ number_format($product->quantity) }}</span>
-                                            <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-line" title="Alert below {{ $product->low_stock_threshold }}">
-                                                <span class="block h-full rounded-full {{ $isLow ? 'bg-warn' : 'bg-chart-pos' }}" style="width: {{ $fill }}%"></span>
+                                            <span class="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" title="Alert below {{ $product->low_stock_threshold }}">
+                                                <span class="block h-full rounded-full {{ $isLow ? 'bg-[#ffb31a]' : 'bg-chart-pos' }}" style="width: {{ $fill }}%"></span>
                                             </span>
                                         </div>
                                     </td>
@@ -311,35 +288,32 @@
                         <button type="button" @click="openActions({{ \Illuminate\Support\Js::from($payloadFor($product)) }})"
                             x-show="matches({{ \Illuminate\Support\Js::from($product->name) }}, {{ $isLow ? 'true' : 'false' }})"
                             class="list-row list-row-link w-full text-left">
-                            <span class="avatar h-9 w-9 rounded-lg text-xs">{{ mb_strtoupper(mb_substr($product->name, 0, 1)) }}</span>
+                            <span class="avatar {{ ['', 'avatar-mint', 'avatar-marigold', 'avatar-coral'][$loop->index % 4] }} h-10 w-10 text-sm">{{ mb_strtoupper(mb_substr($product->name, 0, 1)) }}</span>
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate text-sm font-medium text-fg">{{ $product->name }}</span>
-                                <span class="num mt-0.5 block truncate text-xs text-fg-3">
+                                <span class="num mt-0.5 block truncate text-[0.8125rem] text-fg-3">
                                     Sell <x-money :value="$product->sell_price" :decimals="2" /> · Cost <x-money :value="$product->cost_price" :decimals="2" />
                                 </span>
                             </span>
                             <span class="text-right">
                                 <span class="num block text-sm font-semibold {{ $isLow ? 'text-warn' : 'text-fg' }}">{{ number_format($product->quantity) }}</span>
-                                <span class="text-2xs {{ $isLow ? 'font-medium text-warn' : 'text-fg-3' }}">{{ $isLow ? 'Low stock' : 'units' }}</span>
+                                <span class="text-[0.8125rem] {{ $isLow ? 'font-medium text-warn' : 'text-fg-3' }}">{{ $isLow ? 'Low stock' : 'units' }}</span>
                             </span>
                         </button>
                     @endforeach
                 </div>
 
-                <p x-show="query || onlyLow" x-cloak class="border-t border-line px-5 py-3 text-xs text-fg-3">
+                <p x-show="query || onlyLow" x-cloak class="border-t border-line px-5 py-3 text-[0.8125rem] text-fg-3">
                     Showing filtered results ·
                     <button type="button" @click="query = ''; onlyLow = false" class="font-medium text-brand-fg hover:underline">Clear filters</button>
                 </p>
             @else
-                <x-empty icon="box" title="No products yet" body="Add your first product to track quantity, value and low-stock alerts.">
+                <x-empty who="crate" title="No products yet" body="Add your first product to track quantity, value and low-stock alerts.">
                     <button type="button" @click="openAddProduct()" class="btn btn-primary"><x-icon name="plus" class="h-4 w-4" stroke="2" /> Add product</button>
                 </x-empty>
             @endif
         </section>
 
-        <button type="button" @click="openAddProduct()" class="fab sm:hidden" aria-label="Add product">
-            <x-icon name="plus" class="h-5 w-5" stroke="2.2" /> Product
-        </button>
 
         {{-- Product actions (phones) --}}
         <x-sheet show="showActions" title-text="active ? active.name : ''" title="Product"
@@ -347,11 +321,11 @@
             <div class="grid grid-cols-2 gap-2">
                 <button type="button" @click="fromActions('openPurchase')" class="card flex flex-col items-start gap-3 p-3.5 text-left transition active:scale-[0.98]">
                     <span class="icon-tile icon-tile-pos"><x-icon name="inbox-in" class="h-4 w-4" /></span>
-                    <span><span class="block text-sm font-medium text-fg">Stock in</span><span class="text-xs text-fg-3">Record a purchase</span></span>
+                    <span><span class="block text-sm font-medium text-fg">Stock in</span><span class="text-[0.8125rem] text-fg-3">Record a purchase</span></span>
                 </button>
                 <button type="button" @click="fromActions('openAdjust')" class="card flex flex-col items-start gap-3 p-3.5 text-left transition active:scale-[0.98]">
                     <span class="icon-tile icon-tile-warn"><x-icon name="sliders" class="h-4 w-4" /></span>
-                    <span><span class="block text-sm font-medium text-fg">Adjust</span><span class="text-xs text-fg-3">Damage or correction</span></span>
+                    <span><span class="block text-sm font-medium text-fg">Adjust</span><span class="text-[0.8125rem] text-fg-3">Damage or correction</span></span>
                 </button>
             </div>
             <div class="mt-2 grid grid-cols-2 gap-2">
@@ -407,7 +381,7 @@
 
                 <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button type="button" @click="closeAll()" class="btn btn-secondary hidden sm:inline-flex">Cancel</button>
-                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg">
                         <span x-text="submitting ? 'Saving…' : (productForm.mode === 'edit' ? 'Save changes' : 'Add product')">Save</span>
                     </button>
                 </div>
@@ -445,7 +419,7 @@
                 </div>
                 <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button type="button" @click="closeAll()" class="btn btn-secondary hidden sm:inline-flex">Cancel</button>
-                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg">
                         <span x-text="submitting ? 'Saving…' : 'Add stock'">Add stock</span>
                     </button>
                 </div>
@@ -461,11 +435,11 @@
                 <div>
                     <div class="segmented flex w-full" role="radiogroup" aria-label="Adjustment direction">
                         <button type="button" role="radio" @click="adjustForm.direction = 'remove'" :aria-checked="adjustForm.direction === 'remove'"
-                            :class="adjustForm.direction === 'remove' ? 'segment-active !text-neg' : ''" class="segment h-9 flex-1 sm:h-8">
+                            :class="adjustForm.direction === 'remove' ? 'segment-active !bg-[#c32a1f] !text-white' : ''" class="segment flex-1">
                             <x-icon name="minus" class="h-4 w-4" /> Remove
                         </button>
                         <button type="button" role="radio" @click="adjustForm.direction = 'add'" :aria-checked="adjustForm.direction === 'add'"
-                            :class="adjustForm.direction === 'add' ? 'segment-active !text-pos' : ''" class="segment h-9 flex-1 sm:h-8">
+                            :class="adjustForm.direction === 'add' ? 'segment-active !bg-[#0b7a54] !text-white' : ''" class="segment flex-1">
                             <x-icon name="plus" class="h-4 w-4" /> Add
                         </button>
                     </div>
@@ -486,7 +460,7 @@
                 </div>
                 <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button type="button" @click="closeAll()" class="btn btn-secondary hidden sm:inline-flex">Cancel</button>
-                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg">
                         <span x-text="submitting ? 'Saving…' : 'Save adjustment'">Save adjustment</span>
                     </button>
                 </div>

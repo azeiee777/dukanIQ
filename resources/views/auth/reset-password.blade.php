@@ -1,5 +1,5 @@
 ﻿<x-guest-layout>
-    <x-auth-header icon="lock" title="Choose a new password" subtitle="Pick something long and hard to guess." />
+    <x-auth-header title="Choose a new password" subtitle="Pick something long and hard to guess." />
 
     <form method="POST" action="{{ route('password.store') }}" class="space-y-4">
         @csrf

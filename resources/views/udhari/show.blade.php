@@ -10,14 +10,12 @@
             'taken' => ['label' => 'Credit taken', 'side' => 'got', 'icon' => 'arrow-in'],
         ];
         $balance = (float) $balance;
-        $initials = collect(preg_split('/\s+/', trim($party->name)))->filter()->take(2)
-            ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
         $entries = collect($ledger)->pluck('entry');
         $sumOf = fn ($type) => (float) $entries->where('type', $type)->sum('amount');
         $state = $balance > 0 ? 'get' : ($balance < 0 ? 'give' : 'settled');
     @endphp
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         function partyLedger(config) {
             return {
                 showEntryModal: false,
@@ -73,7 +71,7 @@
     })" x-on:keydown.escape.window="closeAll()" class="animate-fade-in">
 
         <x-page-header :title="$party->name" :description="collect([$party->phone, $party->notes])->filter()->implode(' · ') ?: null"
-            :breadcrumbs="[['label' => 'Udhari', 'url' => route('udhari.index')], ['label' => $party->name]]">
+            :breadcrumbs="[['label' => 'Udhari', 'url' => route('udhari.index')], ['label' => 'Khata']]" :tone="$state === 'give' ? 'coral' : 'mint'" who="khata">
             <x-slot:actions>
                 @if ($party->phone)
                     <a href="tel:{{ preg_replace('/[^0-9+]/', '', $party->phone) }}" class="btn btn-secondary"><x-icon name="phone" class="h-4 w-4" /> Call</a>
@@ -106,38 +104,28 @@
             </div>
         @endif
 
-        <div class="grid gap-4 lg:gap-6 xl:grid-cols-12">
-            <div class="grid min-w-0 content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
+        <div class="grid gap-3 sm:gap-4 xl:grid-cols-12">
+            <div class="grid min-w-0 content-start gap-3 sm:gap-4 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1">
                 {{-- Balance --}}
                 <section class="card overflow-hidden" aria-labelledby="balance-heading">
-                    <div class="card-body">
-                        <div class="flex items-center gap-3">
-                            <span class="avatar h-10 w-10 text-sm">{{ $initials }}</span>
-                            <div>
-                                <p id="balance-heading" class="text-[0.8125rem] font-medium text-fg-2">
-                                    {{ $state === 'get' ? "You'll get" : ($state === 'give' ? "You'll give" : 'Balance') }}
-                                </p>
-                                <p class="metric {{ $state === 'get' ? 'text-pos' : ($state === 'give' ? 'text-neg' : '') }}"><x-money :value="abs($balance)" :decimals="2" /></p>
-                            </div>
-                        </div>
-                        <p class="mt-3 text-xs text-fg-3">
-                            {{ $state === 'get' ? $party->name . ' owes you this amount.' : ($state === 'give' ? 'You owe ' . $party->name . ' this amount.' : 'All settled — nothing pending either way.') }}
-                        </p>
+                    <div class="{{ $state === 'get' ? 'bg-room-mint' : ($state === 'give' ? 'bg-room-coral' : 'bg-room-iris') }} px-5 py-6 sm:px-6">
+                        <p id="balance-heading" class="font-medium text-fg/75">{{ $state === 'get' ? "You'll get" : ($state === 'give' ? "You'll give" : 'All settled') }}</p>
+                        <p class="num mt-2 text-[2.6rem] font-semibold leading-none tracking-[-0.055em]" style="overflow-wrap: anywhere"><x-money :value="abs($balance)" :decimals="fmod(abs($balance), 1) ? 2 : 0" /></p>
                     </div>
-                    <div class="grid grid-cols-2 border-t border-line text-sm">
-                        @foreach ([['Credit given', 'given'], ['Payments received', 'received'], ['Credit taken', 'taken'], ['Payments made', 'paid']] as $i => [$label, $type])
-                            <div class="px-4 py-3 sm:px-5 {{ $i % 2 ? 'border-l border-line' : '' }} {{ $i > 1 ? 'border-t border-line' : '' }}">
-                                <p class="text-xs text-fg-3">{{ $label }}</p>
-                                <p class="num mt-0.5 font-medium text-fg"><x-money :value="$sumOf($type)" /></p>
+                    <dl class="grid grid-cols-2">
+                        @foreach ([['Credit given', 'given'], ['Received', 'received'], ['Credit taken', 'taken'], ['Paid back', 'paid']] as $i => [$label, $type])
+                            <div class="px-5 py-3.5 sm:px-6 {{ $i % 2 ? 'border-l border-line' : '' }} {{ $i > 1 ? 'border-t border-line' : '' }}">
+                                <dt class="caption">{{ $label }}</dt>
+                                <dd class="num font-medium"><x-money :value="$sumOf($type)" /></dd>
                             </div>
                         @endforeach
-                    </div>
+                    </dl>
                 </section>
 
                 {{-- Record --}}
                 <section class="card" aria-labelledby="record-heading">
                     <div class="card-head"><h2 id="record-heading" class="card-title">Record an entry</h2></div>
-                    <div class="grid grid-cols-2 gap-2 p-3">
+                    <div class="grid grid-cols-2 gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
                         @foreach ([
                             ['given', 'You gave', 'On credit', 'pos', 'arrow-out'],
                             ['received', 'You got', 'They paid you', 'pos', 'arrow-in'],
@@ -145,11 +133,11 @@
                             ['paid', 'You paid', 'Paid them back', 'neg', 'arrow-out'],
                         ] as [$type, $label, $hint, $tone, $icon])
                             <button type="button" @click="openAddEntry('{{ $type }}')"
-                                class="flex items-center gap-2.5 rounded-lg border border-line p-2.5 text-left transition hover:border-line-strong hover:bg-surface-2 active:scale-[0.98]">
+                                class="flex min-w-0 flex-col items-start gap-2.5 rounded-2xl border border-line p-3.5 text-left transition hover:border-line-strong hover:bg-surface-2">
                                 <span class="icon-tile icon-tile-{{ $tone }}"><x-icon :name="$icon" class="h-4 w-4" stroke="2" /></span>
                                 <span class="min-w-0">
                                     <span class="block text-sm font-medium text-fg">{{ $label }}</span>
-                                    <span class="block truncate text-2xs text-fg-3">{{ $hint }}</span>
+                                    <span class="block truncate text-[0.8125rem] text-fg-3">{{ $hint }}</span>
                                 </span>
                             </button>
                         @endforeach
@@ -160,7 +148,7 @@
             {{-- Ledger --}}
             <section class="card overflow-hidden md:overflow-visible xl:col-span-8" aria-labelledby="history-heading">
                 <div class="card-head">
-                    <h2 id="history-heading" class="card-title">Ledger <span class="ml-1 font-normal text-fg-3">{{ count($ledger) }}</span></h2>
+                    <h2 id="history-heading" class="card-title">Entries <span class="ml-1 font-normal text-fg-3">{{ count($ledger) }}</span></h2>
                 </div>
 
                 @if (count($ledger))
@@ -183,7 +171,7 @@
                                         <td class="num whitespace-nowrap text-fg-2">{{ $entry->date->format('d M Y') }}</td>
                                         <td class="max-w-0">
                                             <span class="block truncate font-medium text-fg">{{ $meta['label'] }}</span>
-                                            @if ($entry->note)<span class="block truncate text-xs text-fg-3">{{ $entry->note }}</span>@endif
+                                            @if ($entry->note)<span class="block truncate text-[0.8125rem] text-fg-3">{{ $entry->note }}</span>@endif
                                         </td>
                                         <td class="col-num {{ $meta['side'] === 'gave' ? 'font-medium text-fg' : 'text-fg-3' }}">
                                             @if ($meta['side'] === 'gave')<x-money :value="$entry->amount" :decimals="2" />@else — @endif
@@ -193,7 +181,7 @@
                                         </td>
                                         <td class="col-num">
                                             <span class="font-medium {{ $running > 0 ? 'text-pos' : ($running < 0 ? 'text-neg' : 'text-fg-3') }}"><x-money :value="abs($running)" :decimals="2" /></span>
-                                            <span class="ml-1 text-2xs text-fg-3">{{ $running > 0 ? 'get' : ($running < 0 ? 'give' : '') }}</span>
+                                            <span class="ml-1 text-[0.8125rem] text-fg-3">{{ $running > 0 ? 'get' : ($running < 0 ? 'give' : '') }}</span>
                                         </td>
                                         <td class="text-right">
                                             <form action="{{ route('udhari.entries.destroy', $entry->id) }}" method="POST"
@@ -217,16 +205,16 @@
                         @foreach ($ledger as $row)
                             @php $entry = $row['entry']; $meta = $typeMeta[$entry->type]; $running = (float) $row['running_balance']; @endphp
                             <div class="list-row">
-                                <span class="icon-tile {{ $meta['side'] === 'gave' ? 'icon-tile-neutral' : 'icon-tile-neutral' }} h-9 w-9">
+                                <span class="icon-tile {{ $meta['side'] === 'gave' ? 'icon-tile-brand' : 'icon-tile-pos' }}">
                                     <x-icon :name="$meta['icon']" class="h-4 w-4" stroke="2" />
                                 </span>
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-medium text-fg">{{ $meta['label'] }}</p>
-                                    <p class="mt-0.5 truncate text-xs text-fg-3">{{ $entry->date->format('d M Y') }}@if ($entry->note) · {{ $entry->note }}@endif</p>
+                                    <p class="mt-0.5 truncate text-[0.8125rem] text-fg-3">{{ $entry->date->format('d M Y') }}@if ($entry->note) · {{ $entry->note }}@endif</p>
                                 </div>
                                 <div class="text-right">
                                     <p class="num text-sm font-semibold text-fg">{{ $meta['side'] === 'gave' ? '+' : '−' }}<x-money :value="$entry->amount" :decimals="2" /></p>
-                                    <p class="num text-2xs {{ $running > 0 ? 'text-pos' : ($running < 0 ? 'text-neg' : 'text-fg-3') }}">Bal <x-money :value="abs($running)" :decimals="2" /></p>
+                                    <p class="num text-[0.8125rem] {{ $running > 0 ? 'text-pos' : ($running < 0 ? 'text-neg' : 'text-fg-3') }}">Bal <x-money :value="abs($running)" :decimals="2" /></p>
                                 </div>
                                 <form action="{{ route('udhari.entries.destroy', $entry->id) }}" method="POST"
                                     data-confirm="This {{ strtolower($meta['label']) }} of ₹{{ number_format($entry->amount, 2) }} will be removed and the balance recalculated."
@@ -241,7 +229,7 @@
                         @endforeach
                     </div>
                 @else
-                    <x-empty icon="clock" title="No entries yet" body="Use “Record an entry” to add the first credit or payment." />
+                    <x-empty who="khata" title="No entries yet" body="Use “Record an entry” to add the first credit or payment." />
                 @endif
             </section>
         </div>
@@ -268,7 +256,7 @@
                 </div>
                 <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button type="button" @click="closeAll()" class="btn btn-secondary hidden sm:inline-flex">Cancel</button>
-                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg">
                         <span x-text="submitting ? 'Saving…' : 'Save entry'">Save entry</span>
                     </button>
                 </div>
@@ -297,7 +285,7 @@
                 </div>
                 <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button type="button" @click="closeAll()" class="btn btn-secondary hidden sm:inline-flex">Cancel</button>
-                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg">
                         <span x-text="submitting ? 'Saving…' : 'Save changes'">Save changes</span>
                     </button>
                 </div>

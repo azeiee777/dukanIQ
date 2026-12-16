@@ -9,6 +9,8 @@ const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 /** @type {import('tailwindcss').Config} */
 export default {
     darkMode: 'class',
+    // Chosen by x-page-header and x-stat from their tone.
+    safelist: ['room-iris', 'room-mint', 'room-marigold', 'room-coral'],
     content: [
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
@@ -19,8 +21,7 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Geist', 'Inter', ...defaultTheme.fontFamily.sans],
-                mono: ['"Geist Mono"', ...defaultTheme.fontFamily.mono],
+                sans: ['"Host Grotesk"', ...defaultTheme.fontFamily.sans],
             },
             colors: {
                 canvas: token('canvas'),
@@ -44,6 +45,13 @@ export default {
                     soft: token('brand-soft'),
                     fg: token('brand-fg'),
                 },
+                rail: { DEFAULT: token('rail'), 2: token('rail-2'), fg: token('rail-fg') },
+                room: {
+                    iris: token('room-iris'),
+                    mint: token('room-mint'),
+                    marigold: token('room-marigold'),
+                    coral: token('room-coral'),
+                },
                 pos: { DEFAULT: token('pos'), soft: token('pos-soft') },
                 neg: { DEFAULT: token('neg'), soft: token('neg-soft') },
                 warn: { DEFAULT: token('warn'), soft: token('warn-soft') },
@@ -56,9 +64,9 @@ export default {
             fontSize: {
                 '2xs': ['0.6875rem', { lineHeight: '1rem' }],
                 // Page title / section / card title scale.
-                'title': ['1.375rem', { lineHeight: '1.75rem', letterSpacing: '-0.02em', fontWeight: '600' }],
-                'section': ['0.9375rem', { lineHeight: '1.375rem', letterSpacing: '-0.01em', fontWeight: '600' }],
-                'metric': ['1.625rem', { lineHeight: '2rem', letterSpacing: '-0.025em', fontWeight: '600' }],
+                'title': ['clamp(1.9rem, 1.4rem + 1.8vw, 2.9rem)', { lineHeight: '1.03', letterSpacing: '-0.045em', fontWeight: '560' }],
+                'section': ['1.2rem', { lineHeight: '1.25', letterSpacing: '-0.03em', fontWeight: '560' }],
+                'metric': ['clamp(1.6rem, 1.15rem + 1.3vw, 2.35rem)', { lineHeight: '1', letterSpacing: '-0.05em', fontWeight: '600' }],
             },
             boxShadow: {
                 xs: '0 1px 2px 0 rgb(var(--shadow) / 0.05)',
