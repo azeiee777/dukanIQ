@@ -25,7 +25,9 @@ class RegistrationTest extends TestCase
             'password_confirmation' => 'password',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        // Registration is finished by the emailed code, so nobody is signed in yet.
+        $this->assertGuest();
+        $this->assertDatabaseHas('users', ['email' => 'test@example.com', 'email_verified_at' => null]);
+        $response->assertRedirect(route('otp.verify', ['email' => 'test@example.com', 'purpose' => 'signup_verification']));
     }
 }

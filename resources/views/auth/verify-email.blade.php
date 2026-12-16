@@ -1,5 +1,5 @@
 ﻿<x-guest-layout>
-    <x-auth-header icon="mail" title="Check your inbox"
+    <x-auth-header title="Check your inbox"
         subtitle="Before getting started, please verify your email using the link we just sent. Didn't get it? We'll send another." />
 
     @if (session('status') == 'verification-link-sent')

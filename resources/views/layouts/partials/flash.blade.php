@@ -7,13 +7,13 @@
         x-transition:enter-end="translate-y-0 opacity-100"
         x-transition:leave="transition duration-150 ease-in"
         x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
-        class="fixed inset-x-4 top-[calc(4rem+env(safe-area-inset-top))] z-[80] mx-auto flex max-w-sm items-center gap-3 rounded-xl border border-line bg-surface-3 p-3 pr-2 shadow-pop lg:inset-x-auto lg:bottom-6 lg:right-6 lg:top-auto"
+        class="fixed inset-x-4 top-[calc(4rem+env(safe-area-inset-top))] z-[80] mx-auto flex max-w-sm items-center gap-3 rounded-2xl bg-rail p-3 pr-2 text-white shadow-pop lg:inset-x-auto lg:bottom-6 lg:right-6 lg:top-auto"
         role="status" aria-live="polite">
         <span class="icon-tile {{ $isError ? 'icon-tile-neg' : 'icon-tile-pos' }} h-7 w-7 rounded-full">
             <x-icon :name="$isError ? 'alert-circle' : 'check'" class="h-4 w-4" stroke="2.2" />
         </span>
-        <p class="flex-1 text-sm font-medium text-fg">{{ session('success') ?? session('error') }}</p>
-        <button type="button" @click="show = false" class="btn btn-tertiary btn-sm btn-icon" aria-label="Dismiss">
+        <p class="flex-1 text-[0.9375rem] font-medium">{{ session('success') ?? session('error') }}</p>
+        <button type="button" @click="show = false" class="btn btn-sm btn-icon text-rail-fg hover:text-white" aria-label="Dismiss">
             <x-icon name="x" class="h-4 w-4" />
         </button>
     </div>

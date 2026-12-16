@@ -48,10 +48,10 @@ class StockController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'cost_price' => 'required|numeric|min:0',
-            'sell_price' => 'required|numeric|min:0',
-            'low_stock_threshold' => 'required|integer|min:0',
-            'opening_quantity' => 'nullable|integer|min:0',
+            'cost_price' => 'required|numeric|min:0|max:9999999999',
+            'sell_price' => 'required|numeric|min:0|max:9999999999',
+            'low_stock_threshold' => 'required|integer|min:0|max:1000000',
+            'opening_quantity' => 'nullable|integer|min:0|max:1000000',
         ]);
 
         $openingQuantity = (int) ($validated['opening_quantity'] ?? 0);
@@ -77,9 +77,9 @@ class StockController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'cost_price' => 'required|numeric|min:0',
-            'sell_price' => 'required|numeric|min:0',
-            'low_stock_threshold' => 'required|integer|min:0',
+            'cost_price' => 'required|numeric|min:0|max:9999999999',
+            'sell_price' => 'required|numeric|min:0|max:9999999999',
+            'low_stock_threshold' => 'required|integer|min:0|max:1000000',
         ]);
 
         $this->service->updateProduct((int) $id, $validated);
@@ -97,9 +97,9 @@ class StockController extends Controller
     public function purchase(Request $request, $id)
     {
         $validated = $request->validate([
-            'quantity' => 'required|integer|min:1',
-            'unit_cost' => 'required|numeric|min:0',
-            'date' => 'required|date',
+            'quantity' => 'required|integer|min:1|max:1000000',
+            'unit_cost' => 'required|numeric|min:0|max:9999999999',
+            'date' => 'required|date|after:1999-12-31|before:2100-01-01',
             'note' => 'nullable|string|max:255',
         ]);
 
@@ -117,8 +117,8 @@ class StockController extends Controller
     public function adjust(Request $request, $id)
     {
         $validated = $request->validate([
-            'quantity' => 'required|integer|not_in:0',
-            'date' => 'required|date',
+            'quantity' => 'required|integer|not_in:0|between:-1000000,1000000',
+            'date' => 'required|date|after:1999-12-31|before:2100-01-01',
             'note' => 'nullable|string|max:255',
         ]);
 

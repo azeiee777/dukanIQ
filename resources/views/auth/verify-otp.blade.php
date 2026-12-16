@@ -84,7 +84,7 @@
         </p>
     </div>
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         function otpVerification(config) {
             return {
                 email: config.email,

@@ -35,6 +35,6 @@ class PartyRepository implements PartyRepositoryInterface
 
     public function delete(int $id, int $userId)
     {
-        return Party::where('id', $id)->where('user_id', $userId)->delete();
+        return Party::where('id', $id)->where('user_id', $userId)->firstOrFail()->delete();
     }
 }

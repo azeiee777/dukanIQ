@@ -43,7 +43,6 @@
         $expense = (float) $stats['expense'];
         $profit = (float) $stats['profit'];
         $margin = $income > 0 ? round(($profit / $income) * 100) : null;
-        $expenseShare = $income > 0 ? min(100, max(0, ($expense / $income) * 100)) : ($expense > 0 ? 100 : 0);
 
         $sales = $transactions->where('type', 'sale');
         $expenses = $transactions->where('type', 'expense');
@@ -53,11 +52,21 @@
         $udhariNet = (float) ($position['receivable'] - $position['payable']);
         $lowStockItems = $products->filter(fn ($p) => $p->isLowStock())->sortBy('quantity')->take(5);
 
-        $groups = $transactions->groupBy(fn ($t) => \Carbon\Carbon::parse($t->date)->format('Y-m-d'));
         $firstName = \Illuminate\Support\Str::of(Auth::user()->name)->trim()->explode(' ')->first();
         $category = request('category', 'all');
+        $headline = match (true) {
+            $currentFilters['type'] !== 'all' => 'Showing ' . ($currentFilters['type'] === 'sale' ? 'income' : 'expenses') . ' only.',
+            $income <= 0 && $expense <= 0 => 'Nothing recorded for this period yet.',
+            $profit > 0 => 'You are in profit.',
+            $profit < 0 => 'You have spent more than you sold.',
+            default => 'You are breaking even.',
+        };
 
-        $editPayload = fn ($t) => \Illuminate\Support\Js::from([
+        // Only the newest rows are printed; every total above still covers all of them.
+        $show = min(5000, max(50, (int) request('show', 50)));
+        $visible = $transactions->take($show);
+        $groups = $visible->groupBy(fn ($t) => \Carbon\Carbon::parse($t->date)->format('Y-m-d'));
+        $entries = $visible->mapWithKeys(fn ($t) => [$t->id => [
             'id' => $t->id,
             'type' => $t->type,
             'amount' => (string) $t->amount,
@@ -66,10 +75,9 @@
             'category' => $t->category,
             'product_id' => $t->product_id,
             'quantity' => $t->quantity,
-        ]);
-    @endphp
+        ]]);    @endphp
 
-    <script>
+    <script nonce="{{ Vite::cspNonce() }}">
         function businessPosition(config) {
             return {
                 includeStock: localStorage.getItem('dukaniq_include_stock') !== '0',
@@ -104,6 +112,7 @@
                 transactionBaseUrl: config.transactionBaseUrl,
                 expenseCategories: config.expenseCategories,
                 products: config.products,
+                entries: config.entries,
                 defaultDate: config.defaultDate,
                 form: { ...config.defaultForm },
                 submitting: false,
@@ -142,6 +151,17 @@
                     this.syncCategoryWithType();
                     this.submitting = false;
                     this.showModal = true;
+                },
+                edit(id) {
+                    this.openEditModal(this.entries[id]);
+                },
+                remove(id) {
+                    this.form.id = id;
+                    this.$nextTick(() => {
+                        const form = this.$refs.deleteEntry;
+                        form.dataset.confirm = `“${this.entries[id].description}” will be permanently deleted.`;
+                        form.requestSubmit();
+                    });
                 },
                 closeModal() {
                     this.showModal = false;
@@ -213,47 +233,35 @@
     </script>
 
     <div x-data="transactionDashboard({
-        openModal: {{ $errors->any() ? 'true' : 'false' }},
+        openModal: {{ $errors->any() || request()->boolean('new') ? 'true' : 'false' }},
         showDateFilters: {{ $hasCustomRange ? 'true' : 'false' }},
         createUrl: {{ \Illuminate\Support\Js::from(route('transactions.store')) }},
         transactionBaseUrl: {{ \Illuminate\Support\Js::from(url('/transactions')) }},
         expenseCategories: {{ \Illuminate\Support\Js::from($expenseCategories) }},
         products: {{ \Illuminate\Support\Js::from($products->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sell_price' => (string) $p->sell_price, 'quantity' => $p->quantity])) }},
+        entries: {{ \Illuminate\Support\Js::from($entries) }},
         defaultDate: {{ \Illuminate\Support\Js::from($defaultFormDate) }},
         defaultForm: {{ \Illuminate\Support\Js::from($initialForm) }}
-    })" x-init="init()" x-on:keydown.escape.window="closeModal()" class="animate-fade-in">
+    })" x-init="init()" x-on:keydown.escape.window="closeModal()" x-on:new-entry.window="openCreateModal()" data-entry-host class="animate-fade-in">
 
-        {{-- Header: date, greeting, period and primary actions in one band --}}
-        <header class="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-            <div>
-                <p class="kicker">{{ now()->format('l, j F Y') }}</p>
-                <h1 class="page-title mt-1.5">Welcome back, {{ $firstName }}</h1>
+        <x-page-header :title="'Hello, ' . $firstName" :description="now()->format('l, j F') . '. ' . $headline" tone="iris" who="coin">
+            <x-slot:actions>
+                <button type="button" @click="openCreateModal()" class="btn btn-primary"><x-icon name="plus" class="h-4 w-4" stroke="2.4" /> New entry</button>
+                <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-secondary"><x-icon name="download" class="h-4 w-4" /> Excel</a>
+            </x-slot:actions>
+        </x-page-header>
+
+        <div class="-mx-3 mb-3 overflow-x-auto px-3 no-scrollbar sm:mx-0 sm:mb-4 sm:px-0">
+            <div class="segmented !bg-surface" role="group" aria-label="Period">
+                @foreach (['today' => 'Today', 'month' => 'This month', 'all' => 'All time'] as $key => $label)
+                    <a href="{{ route('dashboard', ['date' => $key, 'type' => request('type'), 'category' => request('category')]) }}" @if ($activeRange === $key) aria-current="true" @endif
+                        class="segment {{ $activeRange === $key ? 'segment-active' : '' }}">{{ $label }}</a>
+                @endforeach
+                <button type="button" @click="showDateFilters = !showDateFilters" :aria-expanded="showDateFilters" class="segment {{ $activeRange === 'custom' ? 'segment-active' : '' }}">
+                    <x-icon name="calendar" class="h-4 w-4" /> {{ $activeRange === 'custom' ? $rangeLabel : 'Pick dates' }}
+                </button>
             </div>
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div class="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
-                    <div class="segmented" role="tablist" aria-label="Period">
-                        @foreach (['today' => 'Today', 'month' => 'This month', 'all' => 'All time'] as $key => $label)
-                            <a href="{{ route('dashboard', ['date' => $key, 'type' => request('type'), 'category' => request('category')]) }}" role="tab"
-                                aria-selected="{{ $activeRange === $key ? 'true' : 'false' }}"
-                                class="segment {{ $activeRange === $key ? 'segment-active' : '' }}">{{ $label }}</a>
-                        @endforeach
-                        <button type="button" role="tab" @click="showDateFilters = !showDateFilters" :aria-expanded="showDateFilters"
-                            class="segment {{ $activeRange === 'custom' ? 'segment-active' : '' }}">
-                            <x-icon name="calendar" class="h-3.5 w-3.5" />
-                            {{ $activeRange === 'custom' ? $rangeLabel : 'Custom' }}
-                        </button>
-                    </div>
-                </div>
-                <div class="flex items-center gap-2">
-                    <a href="{{ route('transactions.export', $exportParams) }}" class="btn btn-secondary flex-1 sm:flex-none">
-                        <x-icon name="download" class="h-4 w-4" /> Export
-                    </a>
-                    <button type="button" @click="openCreateModal()" class="btn btn-primary hidden sm:inline-flex">
-                        <x-icon name="plus" class="h-4 w-4" stroke="2" /> New entry
-                    </button>
-                </div>
-            </div>
-        </header>
+        </div>
 
         <div x-show="showDateFilters" x-cloak
             x-transition:enter="transition duration-200 ease-out-expo" x-transition:enter-start="-translate-y-1 opacity-0" x-transition:enter-end="translate-y-0 opacity-100"
@@ -278,72 +286,99 @@
             </form>
         </div>
 
-        {{-- Hero: the one view of money that matters, with context --}}
-        <section class="dark island" aria-label="Performance for {{ $rangeLabel }}">
-            <div class="grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-                <div class="island-divider border-b p-5 sm:p-6 lg:border-b-0 lg:border-r">
-                    <p class="kicker">{{ $profit < 0 ? 'Net loss' : 'Net profit' }} · {{ $rangeLabel }}</p>
-                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <p class="num text-[2.375rem] font-semibold leading-none tracking-[-0.035em] sm:text-[2.75rem] {{ $profit < 0 ? 'text-neg' : 'text-fg' }}">
-                            <x-money :value="$profit" />
-                        </p>
-                        <x-delta :current="$profit" :previous="$previous['profit'] ?? null" />
-                    </div>
-                    <p class="mt-2 text-xs text-fg-3">{{ $previous['label'] ?? 'Sales minus expenses, all time' }}</p>
-
-                    <dl class="mt-6 space-y-3.5 text-sm">
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="flex items-center gap-2 text-fg-2"><span class="h-2 w-2 rounded-sm bg-chart-pos"></span> Money in</dt>
-                            <dd class="flex items-center gap-2"><x-delta :current="$income" :previous="$previous['income'] ?? null" /><span class="num font-medium text-fg"><x-money :value="$income" /></span></dd>
-                        </div>
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="flex items-center gap-2 text-fg-2"><span class="h-2 w-2 rounded-sm bg-chart-neg"></span> Money out</dt>
-                            <dd class="flex items-center gap-2"><x-delta :current="$expense" :previous="$previous['expense'] ?? null" :invert="true" /><span class="num font-medium text-fg"><x-money :value="$expense" /></span></dd>
-                        </div>
-                        <div class="island-divider flex items-center justify-between gap-3 border-t pt-3.5">
-                            <dt class="text-fg-2">Profit margin</dt>
-                            <dd class="num font-medium {{ $margin !== null && $margin < 0 ? 'text-neg' : 'text-fg' }}">{{ $margin !== null ? $margin . '%' : '—' }}</dd>
-                        </div>
-                    </dl>
-                    <p class="mt-2 text-xs text-fg-3">
-                        @if ($income > 0)
-                            Costs are {{ number_format($expense / $income * 100) }}% of sales{{ $expense > $income ? ' — spending more than you sell' : '' }}.
-                        @else
-                            No sales recorded in this period yet.
-                        @endif
-                    </p>
-                </div>
-
-                <div class="p-5 sm:p-6">
-                    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h2 class="card-title">Cash flow</h2>
-                            <p class="text-xs text-fg-3">{{ $cashflow['title'] }}{{ $cashflow['daily'] ? ', by day' : '' }}</p>
-                        </div>
-                        <div class="flex items-center gap-3 text-xs text-fg-2" aria-hidden="true">
-                            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-chart-pos"></span> In</span>
-                            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-chart-neg"></span> Out</span>
-                        </div>
-                    </div>
-                    <x-cashflow-chart :buckets="$cashflow['buckets']" />
-                </div>
-            </div>
+        <section class="stat-strip" aria-label="Key numbers for {{ $rangeLabel }}">
+            <x-stat :label="$profit < 0 ? 'Net loss' : 'Net profit'" tone="iris">
+                <x-slot:aside><x-delta :current="$profit" :previous="$previous['profit'] ?? null" /></x-slot:aside>
+                <span class="{{ $profit < 0 ? 'text-neg' : '' }}"><x-money :value="$profit" /></span>
+                <x-slot:note>{{ $previous['label'] ?? 'Sales minus expenses' }}</x-slot:note>
+            </x-stat>
+            <x-stat label="Money in" tone="mint">
+                <x-slot:aside><x-delta :current="$income" :previous="$previous['income'] ?? null" /></x-slot:aside>
+                <x-money :value="$income" />
+                <x-slot:note>{{ $sales->count() }} {{ \Illuminate\Support\Str::plural('sale', $sales->count()) }}@if ($sales->count()), <x-money :value="$avgSale" /> each on average @endif</x-slot:note>
+            </x-stat>
+            <x-stat label="Money out" tone="coral">
+                <x-slot:aside><x-delta :current="$expense" :previous="$previous['expense'] ?? null" :invert="true" /></x-slot:aside>
+                <x-money :value="$expense" />
+                <x-slot:note>{{ $expenses->count() }} {{ \Illuminate\Support\Str::plural('expense', $expenses->count()) }}@if ($topCategory), mostly {{ \Illuminate\Support\Str::lower($topCategory) }} @endif</x-slot:note>
+            </x-stat>
+            <x-stat label="Profit margin" tone="marigold">
+                {{ $margin !== null ? str_replace('-', '−', $margin) . '%' : '—' }}
+                <x-slot:note>{{ $income > 0 ? 'Costs are ' . number_format($expense / $income * 100) . '% of sales' : 'No sales in this period' }}</x-slot:note>
+            </x-stat>
         </section>
 
-        <div class="mt-4 grid gap-4 lg:mt-6 lg:gap-6 xl:grid-cols-12">
+        <div class="mt-3 grid gap-3 sm:mt-4 sm:gap-4 xl:grid-cols-12">
+            {{-- Cash flow --}}
+            <section class="card xl:col-span-8" aria-labelledby="flow-heading">
+                <div class="card-head flex-wrap">
+                    <div>
+                        <h2 id="flow-heading" class="card-title">Cash flow</h2>
+                        <p class="caption mt-0.5">{{ $cashflow['title'] }}{{ $cashflow['daily'] ? ', day by day' : ', month by month' }}</p>
+                    </div>
+                    <div class="flex items-center gap-4 text-sm text-fg-2" aria-hidden="true">
+                        <span class="flex items-center gap-2"><span class="dot bg-chart-pos"></span> In</span>
+                        <span class="flex items-center gap-2"><span class="dot bg-chart-neg"></span> Out</span>
+                    </div>
+                </div>
+                <div class="px-4 pb-5 sm:px-6"><x-cashflow-chart :buckets="$cashflow['buckets']" /></div>
+            </section>
+
+            <section x-data="businessPosition({
+                    cashProfit: {{ \Illuminate\Support\Js::from($profit) }},
+                    stockValue: {{ \Illuminate\Support\Js::from((float) $position['stockValue']) }},
+                    udhariNet: {{ \Illuminate\Support\Js::from($udhariNet) }}
+                })" class="card flex flex-col xl:col-span-4" aria-labelledby="worth-heading">
+                <div class="card-head">
+                    <h2 id="worth-heading" class="card-title ">Business worth</h2>
+                    <span class="caption">{{ $rangeLabel }}</span>
+                </div>
+
+                <div class="px-4 pb-4 sm:px-6">
+                    <div class="flex min-h-[2.75rem] items-center justify-between gap-3">
+                        <span class="text-fg-2">Cash profit</span>
+                        <span class="num font-medium {{ $profit < 0 ? 'text-neg' : 'text-fg' }}"><x-money :value="$profit" /></span>
+                    </div>
+                    <label class="flex min-h-[2.75rem] cursor-pointer items-center justify-between gap-3 transition-opacity" :class="includeStock ? '' : 'opacity-45'">
+                        <span class="flex items-center gap-2.5 text-fg-2">
+                            <input type="checkbox" x-model="includeStock" @change="persist()" class="peer sr-only" aria-label="Include stock value">
+                            <span class="switch"><span class="switch-thumb"></span></span>
+                            <a href="{{ route('stock.index') }}" class="hover:text-fg" @click.stop>Stock value</a>
+                        </span>
+                        <span class="num font-medium text-fg">+<x-money :value="$position['stockValue']" /></span>
+                    </label>
+                    <label class="flex min-h-[2.75rem] cursor-pointer items-center justify-between gap-3 transition-opacity" :class="includeUdhari ? '' : 'opacity-45'">
+                        <span class="flex items-center gap-2.5 text-fg-2">
+                            <input type="checkbox" x-model="includeUdhari" @change="persist()" class="peer sr-only" aria-label="Include udhari">
+                            <span class="switch"><span class="switch-thumb"></span></span>
+                            <a href="{{ route('udhari.index') }}" class="hover:text-fg" @click.stop>Udhari receivable</a>
+                        </span>
+                        <span class="num font-medium text-pos">+<x-money :value="$position['receivable']" /></span>
+                    </label>
+                    <div class="flex min-h-[2.75rem] items-center justify-between gap-3 pl-[3.4rem] transition-opacity" :class="includeUdhari ? '' : 'opacity-45'">
+                        <span class="text-fg-2">Udhari payable</span>
+                        <span class="num font-medium text-neg">−<x-money :value="$position['payable']" /></span>
+                    </div>
+                </div>
+                <div class="card-foot mt-auto flex items-center justify-between gap-3">
+                    <span class="font-medium text-fg">Worth in total</span>
+                    <span class="num text-2xl font-semibold tracking-[-0.045em]" :class="totalWorth() < 0 ? 'text-neg' : 'text-fg'" x-text="formatCurrency(totalWorth())"><x-money :value="$profit" /></span>
+                </div>
+            </section>
+
             {{-- Transactions --}}
             <section class="card overflow-hidden md:overflow-visible xl:col-span-8" aria-labelledby="tx-heading">
                 <div class="card-head flex-wrap">
                     <div>
                         <h2 id="tx-heading" class="card-title">Transactions</h2>
-                        <p class="text-xs text-fg-3">{{ count($transactions) }} {{ \Illuminate\Support\Str::plural('entry', count($transactions)) }}@if ($sales->count()) · avg sale <x-money :value="$avgSale" />@endif</p>
+                        <p class="text-[0.8125rem] text-fg-3">{{ count($transactions) }} {{ \Illuminate\Support\Str::plural('entry', count($transactions)) }}@if ($sales->count()) · avg sale <x-money :value="$avgSale" />@endif</p>
                     </div>
                     <div class="flex items-center gap-2">
                         <div class="segmented" role="tablist" aria-label="Transaction type">
                             @foreach (['all' => 'All', 'sale' => 'Income', 'expense' => 'Expenses'] as $key => $label)
-                                <a href="{{ route('dashboard', array_merge(request()->except(['type', 'category']), ['type' => $key])) }}" role="tab"
+                                <a href="{{ route('dashboard', array_merge(request()->except(['type', 'category', 'new']), ['type' => $key])) }}" role="tab"
                                     aria-selected="{{ $currentFilters['type'] === $key ? 'true' : 'false' }}"
-                                    class="segment h-7 px-2.5 text-xs {{ $currentFilters['type'] === $key ? 'segment-active' : '' }}">
+                                    class="segment {{ $currentFilters['type'] === $key ? 'segment-active' : '' }}">
                                     @if ($key === 'sale')<span class="dot bg-chart-pos"></span>@endif
                                     @if ($key === 'expense')<span class="dot bg-chart-neg"></span>@endif
                                     {{ $label }}
@@ -359,7 +394,7 @@
                                     </button>
                                 </x-slot:trigger>
                                 @foreach (array_merge(['all'], $expenseCategories) as $cat)
-                                    <a href="{{ route('dashboard', array_merge(request()->except('category'), ['category' => $cat])) }}" class="menu-item justify-between">
+                                    <a href="{{ route('dashboard', array_merge(request()->except(['category', 'new']), ['category' => $cat])) }}" class="menu-item justify-between">
                                         {{ $cat === 'all' ? 'All categories' : $cat }}
                                         @if ($category === $cat)<x-icon name="check" class="h-4 w-4 text-brand-fg" />@endif
                                     </a>
@@ -383,18 +418,18 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach ($transactions as $t)
+                                @foreach ($visible as $t)
                                     @php $isSale = $t->type == 'sale'; $d = \Carbon\Carbon::parse($t->date); @endphp
-                                    <tr class="cursor-pointer" @click="openEditModal({{ $editPayload($t) }})">
+                                    <tr class="cursor-pointer" @click="edit({{ $t->id }})">
                                         <td class="whitespace-nowrap text-fg-2">
                                             <span class="num">{{ $d->isToday() ? 'Today' : ($d->isYesterday() ? 'Yesterday' : $d->format('d M Y')) }}</span>
                                         </td>
                                         <td class="max-w-0">
                                             <div class="flex items-center gap-3">
-                                                <span class="icon-tile {{ $isSale ? 'icon-tile-pos' : 'icon-tile-neg' }} h-7 w-7 rounded-md" title="{{ $isSale ? 'Income' : 'Expense' }}">
+                                                <span class="icon-tile {{ $isSale ? 'icon-tile-pos' : 'icon-tile-neg' }}" title="{{ $isSale ? 'Income' : 'Expense' }}">
                                                     <x-icon :name="$isSale ? 'arrow-in' : 'arrow-out'" class="h-3.5 w-3.5" stroke="2" />
                                                 </span>
-                                                <span class="truncate font-medium text-fg">{{ $t->description }}</span>
+                                                <button type="button" class="truncate text-left font-medium text-fg">{{ $t->description }}</button>
                                                 @if ($t->product_id && $t->quantity)
                                                     <span class="badge badge-brand flex-shrink-0"><x-icon name="box" class="h-3 w-3" />× {{ $t->quantity }}</span>
                                                 @endif
@@ -405,22 +440,7 @@
                                             {{ $isSale ? '+' : '−' }}<x-money :value="$t->amount" :decimals="fmod((float) $t->amount, 1) ? 2 : 0" />
                                         </td>
                                         <td class="text-right" @click.stop>
-                                            <x-dropdown width="w-40">
-                                                <x-slot:trigger>
-                                                    <button type="button" class="btn btn-tertiary btn-sm btn-icon" aria-label="Actions for {{ $t->description }}">
-                                                        <x-icon name="dots" class="h-4 w-4" />
-                                                    </button>
-                                                </x-slot:trigger>
-                                                <button type="button" class="menu-item" @click="openEditModal({{ $editPayload($t) }})">
-                                                    <x-icon name="pencil" class="h-4 w-4" /> Edit
-                                                </button>
-                                                <form action="{{ route('transactions.destroy', $t->id) }}" method="POST"
-                                                    data-confirm="“{{ $t->description }}” will be permanently deleted." data-confirm-title="Delete this entry?">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="menu-item menu-item-danger"><x-icon name="trash" class="h-4 w-4" /> Delete</button>
-                                                </form>
-                                            </x-dropdown>
+                                            <button type="button" class="btn btn-tertiary btn-sm btn-icon hover:!bg-neg-soft hover:!text-neg" title="Delete" aria-label="Delete {{ $t->description }}" @click="remove({{ $t->id }})"><x-icon name="trash" class="h-4 w-4" /></button>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -436,19 +456,19 @@
                                 $dayNet = $items->where('type', 'sale')->sum('amount') - $items->where('type', 'expense')->sum('amount');
                             @endphp
                             <div class="flex items-center justify-between border-b border-line bg-surface-2 px-4 py-2">
-                                <span class="text-xs font-medium text-fg-2">{{ $dayDate->isToday() ? 'Today' : ($dayDate->isYesterday() ? 'Yesterday' : $dayDate->format('D, d M Y')) }}</span>
-                                <span class="num text-xs font-medium {{ $dayNet >= 0 ? 'text-pos' : 'text-neg' }}">{{ $dayNet > 0 ? '+' : '' }}<x-money :value="$dayNet" /></span>
+                                <span class="text-[0.8125rem] font-medium text-fg-2">{{ $dayDate->isToday() ? 'Today' : ($dayDate->isYesterday() ? 'Yesterday' : $dayDate->format('D, d M Y')) }}</span>
+                                <span class="num text-[0.8125rem] font-medium {{ $dayNet >= 0 ? 'text-pos' : 'text-neg' }}">{{ $dayNet > 0 ? '+' : '' }}<x-money :value="$dayNet" /></span>
                             </div>
                             <div class="list border-b border-line last:border-b-0">
                                 @foreach ($items as $t)
                                     @php $isSale = $t->type == 'sale'; @endphp
-                                    <button type="button" @click="openEditModal({{ $editPayload($t) }})" class="list-row list-row-link w-full text-left">
-                                        <span class="icon-tile {{ $isSale ? 'icon-tile-pos' : 'icon-tile-neg' }} h-9 w-9">
+                                    <button type="button" @click="edit({{ $t->id }})" class="list-row list-row-link w-full text-left">
+                                        <span class="icon-tile {{ $isSale ? 'icon-tile-pos' : 'icon-tile-neg' }}">
                                             <x-icon :name="$isSale ? 'arrow-in' : 'arrow-out'" class="h-4 w-4" stroke="2" />
                                         </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block truncate text-sm font-medium text-fg">{{ $t->description }}</span>
-                                            <span class="mt-0.5 flex items-center gap-1.5 text-xs text-fg-3">
+                                            <span class="mt-0.5 flex items-center gap-1.5 text-[0.8125rem] text-fg-3">
                                                 {{ $t->category }}
                                                 @if ($t->product_id && $t->quantity) · × {{ $t->quantity }} @endif
                                             </span>
@@ -461,99 +481,63 @@
                             </div>
                         @endforeach
                     </div>
+                    @if ($transactions->count() > $show)
+                        <div class="card-foot text-center">
+                            <a href="{{ request()->fullUrlWithQuery(['show' => $show + 200, 'new' => null]) }}#tx-heading" class="btn btn-secondary btn-sm">Show more</a>
+                            <span class="caption ml-2">{{ number_format($visible->count()) }} of {{ number_format($transactions->count()) }}</span>
+                        </div>
+                    @endif
                 @else
-                    <x-empty icon="document" title="No transactions in this view" body="Record a sale or expense, or pick a different period or filter.">
+                    <x-empty who="receipt" title="Nothing recorded here yet" body="Record a sale or expense, or pick a different period or filter.">
                         <button type="button" @click="openCreateModal()" class="btn btn-primary"><x-icon name="plus" class="h-4 w-4" stroke="2" /> New entry</button>
                     </x-empty>
                 @endif
             </section>
 
             {{-- Right rail --}}
-            <div class="grid min-w-0 content-start gap-4 md:grid-cols-2 lg:gap-6 xl:col-span-4 xl:grid-cols-1">
-                <section x-data="businessPosition({
-                        cashProfit: {{ \Illuminate\Support\Js::from($profit) }},
-                        stockValue: {{ \Illuminate\Support\Js::from((float) $position['stockValue']) }},
-                        udhariNet: {{ \Illuminate\Support\Js::from($udhariNet) }}
-                    })" class="card" aria-labelledby="worth-heading">
-                    <div class="card-head">
-                        <h2 id="worth-heading" class="card-title flex items-center gap-2"><x-icon name="scale" class="h-4 w-4 text-fg-3" /> Business worth</h2>
-                        <span class="caption">{{ $rangeLabel }}</span>
-                    </div>
-
-                    <div class="space-y-0.5 px-4 py-3 text-sm sm:px-5">
-                        <div class="flex h-9 items-center justify-between gap-3">
-                            <span class="text-fg-2">Cash profit</span>
-                            <span class="num font-medium {{ $profit < 0 ? 'text-neg' : 'text-fg' }}"><x-money :value="$profit" /></span>
-                        </div>
-                        <label class="flex h-9 cursor-pointer items-center justify-between gap-3 transition-opacity" :class="includeStock ? '' : 'opacity-45'">
-                            <span class="flex items-center gap-2.5 text-fg-2">
-                                <input type="checkbox" x-model="includeStock" @change="persist()" class="peer sr-only" aria-label="Include stock value">
-                                <span class="switch scale-90"><span class="switch-thumb"></span></span>
-                                <a href="{{ route('stock.index') }}" class="hover:text-fg" @click.stop>Stock value</a>
-                            </span>
-                            <span class="num font-medium text-fg">+<x-money :value="$position['stockValue']" /></span>
-                        </label>
-                        <label class="flex h-9 cursor-pointer items-center justify-between gap-3 transition-opacity" :class="includeUdhari ? '' : 'opacity-45'">
-                            <span class="flex items-center gap-2.5 text-fg-2">
-                                <input type="checkbox" x-model="includeUdhari" @change="persist()" class="peer sr-only" aria-label="Include udhari">
-                                <span class="switch scale-90"><span class="switch-thumb"></span></span>
-                                <a href="{{ route('udhari.index') }}" class="hover:text-fg" @click.stop>Udhari receivable</a>
-                            </span>
-                            <span class="num font-medium text-pos">+<x-money :value="$position['receivable']" /></span>
-                        </label>
-                        <div class="flex h-9 items-center justify-between gap-3 pl-[2.875rem] transition-opacity" :class="includeUdhari ? '' : 'opacity-45'">
-                            <span class="text-fg-2">Udhari payable</span>
-                            <span class="num font-medium text-neg">−<x-money :value="$position['payable']" /></span>
-                        </div>
-                    </div>
-                    <div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-4 py-3.5 sm:px-5 rounded-b-xl">
-                        <span class="text-sm font-medium text-fg">Net business worth</span>
-                        <span class="num text-lg font-semibold" :class="totalWorth() < 0 ? 'text-neg' : 'text-fg'" x-text="formatCurrency(totalWorth())"><x-money :value="$profit" /></span>
-                    </div>
-                </section>
-
+            <div class="grid min-w-0 content-start gap-3 sm:gap-4 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1">
                 @php
                     $byCategory = $expenses->groupBy('category')->map->sum('amount')->sortDesc();
                     $catTotal = max(1, $byCategory->sum());
                 @endphp
                 <section class="card" aria-labelledby="spend-heading">
                     <div class="card-head">
-                        <h2 id="spend-heading" class="card-title flex items-center gap-2"><x-icon name="pie" class="h-4 w-4 text-fg-3" /> Spending</h2>
+                        <h2 id="spend-heading" class="card-title">Where it went</h2>
                         <a href="{{ route('reports.index', $hasCustomRange ? ['start_date' => request('start_date'), 'end_date' => request('end_date')] : ['date' => $currentFilters['date']]) }}" class="btn btn-tertiary btn-sm -mr-1.5">Report <x-icon name="chevron-right" class="h-3.5 w-3.5" /></a>
                     </div>
                     @if ($byCategory->count())
-                        <ul class="space-y-3 px-4 py-4 sm:px-5">
+                        <ul class="space-y-4 px-4 pb-5 sm:px-6">
                             @foreach ($byCategory->take(5) as $name => $amount)
                                 <li>
                                     <div class="mb-1 flex items-baseline justify-between gap-3 text-sm">
                                         <span class="truncate text-fg-2">{{ $name }}</span>
-                                        <span class="num font-medium text-fg"><x-money :value="$amount" /><span class="ml-1.5 text-xs font-normal text-fg-3">{{ round($amount / $catTotal * 100) }}%</span></span>
+                                        <span class="num font-medium text-fg"><x-money :value="$amount" /><span class="ml-1.5 text-[0.8125rem] font-normal text-fg-3">{{ round($amount / $catTotal * 100) }}%</span></span>
                                     </div>
-                                    <div class="h-1.5 overflow-hidden rounded-full bg-surface-2"><div class="h-full rounded-full bg-chart-neg" style="width: {{ max(2, $amount / $byCategory->max() * 100) }}%"></div></div>
+                                    <span class="bar"><i style="width: {{ max(2, $amount / $byCategory->max() * 100) }}%"></i></span>
                                 </li>
                             @endforeach
                         </ul>
                     @else
-                        <p class="px-4 py-4 text-sm text-fg-2 sm:px-5">No expenses in this period.</p>
+                        <p class="px-4 pb-5 text-fg-2 sm:px-6">No expenses in this period.</p>
                     @endif
                 </section>
 
                 <section class="card" aria-labelledby="low-heading">
                     <div class="card-head">
-                        <h2 id="low-heading" class="card-title flex items-center gap-2"><x-icon name="warning" class="h-4 w-4 text-fg-3" /> Low stock</h2>
+                        <h2 id="low-heading" class="card-title">Running low</h2>
                         <a href="{{ route('stock.index') }}" class="btn btn-tertiary btn-sm -mr-1.5">View all <x-icon name="chevron-right" class="h-3.5 w-3.5" /></a>
                     </div>
                     @if ($lowStockItems->count())
-                        <ul class="list">
+                        <ul class="list border-t border-line">
                             @foreach ($lowStockItems as $item)
-                                <li class="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
+                                <li class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
                                     <span class="truncate text-sm text-fg">{{ $item->name }}</span>
                                     <span class="badge badge-warn num">{{ $item->quantity }} left</span>
                                 </li>
                             @endforeach
                         </ul>
                     @else
-                        <p class="flex items-center gap-2 px-4 py-4 text-sm text-fg-2 sm:px-5">
+                        <p class="flex items-center gap-2 px-4 pb-5 text-fg-2 sm:px-6">
                             <x-icon name="check-circle" class="h-4 w-4 text-pos" /> Everything is well stocked.
                         </p>
                     @endif
@@ -561,9 +545,6 @@
             </div>
         </div>
 
-        <button type="button" @click="openCreateModal()" x-show="!showModal" x-transition.opacity class="fab sm:hidden" aria-label="New entry">
-            <x-icon name="plus" class="h-5 w-5" stroke="2.2" /> New entry
-        </button>
 
         {{-- Add / edit entry --}}
         <x-sheet show="showModal" close="closeModal()" title-text="modalTitle()" title="Entry">
@@ -595,11 +576,11 @@
 
                 <div class="segmented flex w-full" role="radiogroup" aria-label="Entry type">
                     <button type="button" role="radio" @click="setType('sale')" :aria-checked="form.type === 'sale'"
-                        :class="form.type === 'sale' ? 'segment-active !text-pos' : ''" class="segment h-9 flex-1 sm:h-8">
+                        :class="form.type === 'sale' ? 'segment-active !bg-[#0b7a54] !text-white' : ''" class="segment flex-1">
                         <x-icon name="arrow-in" class="h-4 w-4" stroke="2" /> Income
                     </button>
                     <button type="button" role="radio" @click="setType('expense')" :aria-checked="form.type === 'expense'"
-                        :class="form.type === 'expense' ? 'segment-active !text-neg' : ''" class="segment h-9 flex-1 sm:h-8">
+                        :class="form.type === 'expense' ? 'segment-active !bg-[#c32a1f] !text-white' : ''" class="segment flex-1">
                         <x-icon name="arrow-out" class="h-4 w-4" stroke="2" /> Expense
                     </button>
                 </div>
@@ -645,7 +626,7 @@
                     <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Expense category">
                         <template x-for="cat in expenseCategories" :key="cat">
                             <button type="button" role="radio" @click="form.category = cat" :aria-checked="form.category === cat"
-                                :class="form.category === cat ? '!border-brand !bg-brand-soft !text-brand-fg' : ''" class="btn btn-secondary btn-sm h-9 sm:h-8" x-text="cat"></button>
+                                :class="form.category === cat ? '!border-brand !bg-brand-soft !text-brand-fg' : ''" class="btn btn-secondary btn-sm" x-text="cat"></button>
                         </template>
                     </div>
                 </div>
@@ -661,7 +642,7 @@
                         <x-icon name="trash" class="h-4 w-4" /> Delete
                     </button>
                     <button type="button" class="btn btn-secondary hidden sm:inline-flex" @click="closeModal()">Cancel</button>
-                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg sm:h-9 sm:px-4 sm:text-sm">
+                    <button type="submit" :disabled="submitting" class="btn btn-primary btn-lg">
                         <svg x-show="submitting" x-cloak class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
                             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>

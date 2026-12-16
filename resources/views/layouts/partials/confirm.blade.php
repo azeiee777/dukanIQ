@@ -12,8 +12,8 @@
                 <div class="flex gap-3.5">
                     <span class="icon-tile icon-tile-neg h-9 w-9 rounded-full"><x-icon name="warning" class="h-4 w-4" /></span>
                     <div class="min-w-0">
-                        <h2 id="confirm-title" class="text-[0.9375rem] font-semibold text-fg" x-text="$store.confirm.title"></h2>
-                        <p class="mt-1 text-sm leading-relaxed text-fg-2" x-text="$store.confirm.message"></p>
+                        <h2 id="confirm-title" class="text-xl font-medium tracking-[-0.03em] text-fg" x-text="$store.confirm.title"></h2>
+                        <p class="mt-1.5 leading-relaxed text-fg-2" x-text="$store.confirm.message"></p>
                     </div>
                 </div>
                 <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

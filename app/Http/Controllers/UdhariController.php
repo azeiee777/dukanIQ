@@ -92,8 +92,8 @@ class UdhariController extends Controller
     {
         $validated = $request->validate([
             'type' => 'required|in:given,received,taken,paid',
-            'amount' => 'required|numeric|min:0.01',
-            'date' => 'required|date',
+            'amount' => 'required|numeric|min:0.01|max:9999999999',
+            'date' => 'required|date|after:1999-12-31|before:2100-01-01',
             'note' => 'nullable|string|max:255',
         ]);
 

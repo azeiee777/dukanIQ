@@ -10,7 +10,7 @@
     'titleText' => null,
     'subtitle' => null,
     'subtitleText' => null,
-    'maxWidth' => 'sm:max-w-[28rem]',
+    'maxWidth' => 'sm:max-w-[30rem]',
 ])
 
 <div x-show="{{ $show }}" x-cloak class="fixed inset-0 z-[60]" role="dialog" aria-modal="true"
@@ -32,12 +32,12 @@
             </div>
 
             @if ($title || $titleText)
-                <div class="flex items-start justify-between gap-4 px-5 pb-4 pt-3 sm:px-6 sm:pt-5">
+                <div class="flex items-start justify-between gap-4 px-5 pb-4 pt-4 sm:px-7 sm:pt-6">
                     <div class="min-w-0">
-                        <h2 class="text-base font-semibold tracking-[-0.01em] text-fg"
+                        <h2 class="text-[1.4rem] font-medium leading-tight tracking-[-0.035em] text-fg"
                             @if ($titleText) x-text="{{ $titleText }}" @endif>{{ $title }}</h2>
                         @if ($subtitle || $subtitleText)
-                            <p class="mt-0.5 text-sm text-fg-2" @if ($subtitleText) x-text="{{ $subtitleText }}" @endif>{{ $subtitle }}</p>
+                            <p class="mt-1 text-[0.9375rem] text-fg-2" @if ($subtitleText) x-text="{{ $subtitleText }}" @endif>{{ $subtitle }}</p>
                         @endif
                     </div>
                     <button type="button" @click="{{ $close }}" class="btn btn-tertiary btn-sm btn-icon -mr-1.5" aria-label="Close">

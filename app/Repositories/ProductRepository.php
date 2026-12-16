@@ -23,6 +23,11 @@ class ProductRepository implements ProductRepositoryInterface
         return Product::where('id', $id)->where('user_id', $userId)->firstOrFail();
     }
 
+    public function findForUpdate(int $id, int $userId)
+    {
+        return Product::where('id', $id)->where('user_id', $userId)->lockForUpdate()->firstOrFail();
+    }
+
     public function create(array $data)
     {
         return Product::create($data);
@@ -38,6 +43,6 @@ class ProductRepository implements ProductRepositoryInterface
 
     public function delete(int $id, int $userId)
     {
-        return Product::where('id', $id)->where('user_id', $userId)->delete();
+        return Product::where('id', $id)->where('user_id', $userId)->firstOrFail()->delete();
     }
 }
